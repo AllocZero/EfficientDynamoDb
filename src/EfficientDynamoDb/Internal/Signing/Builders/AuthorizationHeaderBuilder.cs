@@ -56,6 +56,11 @@ namespace EfficientDynamoDb.Internal.Signing.Builders
                 builder.Append(HexAlphabet.Lowercase[item & 0xF]);
             }
 
+            // The header is added without validation, so characters that would break out of the header value have to be rejected here.
+            // The value is not included in the message because it contains credentials.
+            if (builder.GetBuffer().IndexOfAny('\r', '\n', '\0') >= 0)
+                throw new FormatException("AWS access key and region can't contain new-line or NUL characters.");
+
             return builder.ToString();
         }
 

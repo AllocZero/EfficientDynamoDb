@@ -93,10 +93,30 @@ namespace EfficientDynamoDb.Tests.Internal.Signing
             Should.Throw<FormatException>(() => Sign(new AwsCredentials("access", "secret", token), Timestamp));
         }
 
+        [TestCase("access\n", "us-east-1")]
+        [TestCase("access\r\nx-injected: value", "us-east-1")]
+        [TestCase("access\0", "us-east-1")]
+        [TestCase("access", "us-east-1\r\nx-injected: value")]
+        public void Sign_AuthorizationWithInvalidCharacters_ShouldThrowWithoutExposingValue(string accessKey, string region)
+        {
+            // Request URI is overridden, so region is only used for signing
+            var endpoint = RegionEndpoint.Create(region, "http://localhost:8000");
+
+            var exception = Should.Throw<FormatException>(() => Sign(new AwsCredentials(accessKey, "secret"), Timestamp, endpoint));
+
+            exception.Message.ShouldNotContain("access\n");
+            exception.Message.ShouldNotContain("x-injected");
+        }
+
         private static HttpRequestMessage Sign(AwsCredentials credentials, DateTime timestamp, string region = "us-east-1", HttpClient? client = null,
             SigningKeyCache? cache = null)
         {
-            var endpoint = RegionEndpoint.Create(region);
+            return Sign(credentials, timestamp, RegionEndpoint.Create(region), client, cache);
+        }
+
+        private static HttpRequestMessage Sign(AwsCredentials credentials, DateTime timestamp, RegionEndpoint endpoint, HttpClient? client = null,
+            SigningKeyCache? cache = null)
+        {
             var request = new HttpRequestMessage(HttpMethod.Post, endpoint.BuildRequestUri(ServiceNames.DynamoDb));
             using var stream = new RecyclableMemoryStream(StreamManager);
             stream.Write(Encoding.UTF8.GetBytes(Body));
