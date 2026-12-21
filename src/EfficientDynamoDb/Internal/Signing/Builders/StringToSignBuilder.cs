@@ -1,11 +1,11 @@
 using System;
 using System.Buffers;
+using System.Security.Cryptography;
 using System.Text;
 using EfficientDynamoDb.Internal.Constants;
 using EfficientDynamoDb.Internal.Core;
 using EfficientDynamoDb.Internal.Extensions;
 using EfficientDynamoDb.Internal.Signing.Constants;
-using EfficientDynamoDb.Internal.Signing.Crypto;
 
 namespace EfficientDynamoDb.Internal.Signing.Builders
 {
@@ -64,7 +64,7 @@ namespace EfficientDynamoDb.Internal.Signing.Builders
 
                 
                 Span<byte> hash = stackalloc byte[32];
-                CryptoService.ComputeSha256Hash(canonicalUtf8Request.Slice(0, canonicalRequestBytes), hash, out _);
+                SHA256.HashData(canonicalUtf8Request.Slice(0, canonicalRequestBytes), hash);
 
                 foreach (var item in hash)
                 {

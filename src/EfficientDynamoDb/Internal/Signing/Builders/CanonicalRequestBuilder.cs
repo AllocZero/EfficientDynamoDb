@@ -129,10 +129,10 @@ namespace EfficientDynamoDb.Internal.Signing.Builders
         private static void AppendStaticSortedHeaders(ref NoAllocStringBuilder builder, ref NoAllocStringBuilder signedHeadersBuilder, HttpRequestMessage request, in SigningMetadata metadata)
         {
             builder.Append("host:");
-            builder.Append(request.Headers.GetValues("host").First());
+            builder.Append(request.Headers.Host!);
             builder.Append('\n');
             builder.Append("x-amz-date:");
-            builder.Append(request.Headers.GetValues("x-amz-date").First());
+            builder.Append(metadata.TimestampIso8601BasicDateTimeString);
             builder.Append('\n');
 
             signedHeadersBuilder.Append("host;x-amz-date");

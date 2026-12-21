@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using EfficientDynamoDb.Exceptions;
 using EfficientDynamoDb.Internal.JsonConverters;
 using EfficientDynamoDb.Internal.Signing;
+using EfficientDynamoDb.Internal.Signing.Crypto;
 using Microsoft.IO;
 
 namespace EfficientDynamoDb.Internal
@@ -23,6 +24,7 @@ namespace EfficientDynamoDb.Internal
         private readonly DynamoDbContextConfig _config;
         private readonly string _serviceName;
         private readonly string _requestUri;
+        private readonly SigningKeyCache _signingKeyCache = new();
 
         public HttpApi(DynamoDbContextConfig config, string serviceName)
         {
@@ -67,7 +69,7 @@ namespace EfficientDynamoDb.Internal
                             
                         var metadata = new SigningMetadata(_config.RegionEndpoint, credentials, DateTime.UtcNow, httpClient.DefaultRequestHeaders,
                             httpClient.BaseAddress, _serviceName);
-                        AwsRequestSigner.Sign(request, (RecyclableMemoryStream) stream, in metadata);
+                        AwsRequestSigner.Sign(request, (RecyclableMemoryStream) stream, in metadata, _signingKeyCache);
 
                         var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
 

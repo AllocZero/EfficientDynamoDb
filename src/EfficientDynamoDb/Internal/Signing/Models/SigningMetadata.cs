@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using EfficientDynamoDb.Configs;
@@ -33,7 +32,7 @@ namespace EfficientDynamoDb.Internal.Signing
             Credentials = credentials;
             TimestampIso8601BasicDateTimeString = timestamp.ToIso8601BasicDateTime();
             DefaultRequestHeaders = defaultRequestHeaders;
-            HasDefaultRequestHeaders = defaultRequestHeaders.Any();
+            HasDefaultRequestHeaders = defaultRequestHeaders.NonValidated.Count > 0;
             BaseAddress = baseAddress;
             ServiceName = serviceName;
         }

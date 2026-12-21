@@ -1,6 +1,7 @@
 using System;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using EfficientDynamoDb.Configs;
 using EfficientDynamoDb.Internal.Constants;
 using EfficientDynamoDb.Internal.Core;
@@ -14,7 +15,7 @@ namespace EfficientDynamoDb.Internal.Signing
     {
         private const string InvalidRequestErrorMessage = "Request URI is invalid. It must either be an absolute URI or base address must be set";
 
-        public static void Sign(HttpRequestMessage request, RecyclableMemoryStream content, in SigningMetadata metadata)
+        public static void Sign(HttpRequestMessage request, RecyclableMemoryStream content, in SigningMetadata metadata, SigningKeyCache signingKeyCache)
         {
             ValidateInput(request, metadata.ServiceName);
             UpdateRequestUri(metadata.BaseAddress, request);
@@ -38,7 +39,7 @@ namespace EfficientDynamoDb.Internal.Signing
                 CanonicalRequestBuilder.Build(request, in contentHash, in metadata, ref builder, ref signedHeadersBuilder);
                 StringToSignBuilder.Build(ref builder, in metadata);
                 var authorizationHeader = AuthorizationHeaderBuilder.
-                    Build(ref builder, ref signedHeadersBuilder, in metadata);
+                    Build(ref builder, ref signedHeadersBuilder, in metadata, signingKeyCache);
                 
                 request.Headers.TryAddWithoutValidation(HeaderKeys.AuthorizationHeader, authorizationHeader);
             }
@@ -56,7 +57,7 @@ namespace EfficientDynamoDb.Internal.Signing
 
             var data = sequence.IsSingleSegment ? sequence.First : stream.GetBuffer();
 
-            CryptoService.ComputeSha256Hash(data.Span.Slice(0, (int)sequence.Length), hash, out _);
+            SHA256.HashData(data.Span.Slice(0, (int)sequence.Length), hash);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
