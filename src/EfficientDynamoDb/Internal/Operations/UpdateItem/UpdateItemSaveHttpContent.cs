@@ -59,22 +59,27 @@ namespace EfficientDynamoDb.Internal.Operations.UpdateItem
         private void WriteUpdateItem(in DdbWriter ddbWriter, DdbClassInfo classInfo)
         {
             var builder = new NoAllocStringBuilder(stackalloc char[NoAllocStringBuilder.MaxStackAllocSize], true);
+            var properties = classInfo.Properties;
+            Span<bool> shouldWriteFlags = properties.Length <= 128 ? stackalloc bool[properties.Length] : new bool[properties.Length];
             try
             {
                 if (classInfo.Version != null)
-                    WriteConditionExpression(ddbWriter, classInfo, builder);
+                    WriteConditionExpression(ddbWriter, classInfo, ref builder);
 
                 var hasRemove = false;
                 var firstSet = true;
 
                 // Write SET expression
-                for (var i = 0; i < classInfo.Properties.Length; i++)
+                for (var i = 0; i < properties.Length; i++)
                 {
-                    var property = classInfo.Properties[i];
+                    var property = properties[i];
                     if (property.AttributeType != DynamoDbAttributeType.Regular)
                         continue;
-                    
-                    if (!property.ShouldWrite(_entity) && property != classInfo.Version)
+
+                    var shouldWrite = property.ShouldWrite(_entity);
+                    shouldWriteFlags[i] = shouldWrite;
+
+                    if (!shouldWrite && property != classInfo.Version)
                     {
                         hasRemove = true;
                         continue;
@@ -103,13 +108,13 @@ namespace EfficientDynamoDb.Internal.Operations.UpdateItem
                     builder.Append("REMOVE ");
 
                     var firstRemove = true;
-                    for (var i = 0; i < classInfo.Properties.Length; i++)
+                    for (var i = 0; i < properties.Length; i++)
                     {
-                        var property = classInfo.Properties[i];
+                        var property = properties[i];
                         if (property.AttributeType != DynamoDbAttributeType.Regular || property == classInfo.Version)
                             continue;
                         
-                        if (property.ShouldWrite(_entity))
+                        if (shouldWriteFlags[i])
                             continue;
                         
                         if(!firstRemove)
@@ -126,7 +131,7 @@ namespace EfficientDynamoDb.Internal.Operations.UpdateItem
                 builder.Clear();
 
                 WriteExpressionAttributeNames(in ddbWriter, ref builder, classInfo);
-                WriteExpressionAttributeValues(in ddbWriter, ref builder, classInfo);
+                WriteExpressionAttributeValues(in ddbWriter, ref builder, classInfo, shouldWriteFlags);
             }
             finally
             {
@@ -134,7 +139,7 @@ namespace EfficientDynamoDb.Internal.Operations.UpdateItem
             }
         }
 
-        private void WriteConditionExpression(DdbWriter ddbWriter, DdbClassInfo classInfo, NoAllocStringBuilder builder)
+        private void WriteConditionExpression(DdbWriter ddbWriter, DdbClassInfo classInfo, ref NoAllocStringBuilder builder)
         {
             if (classInfo.Version!.IsNull(_entity))
             {
@@ -187,7 +192,7 @@ namespace EfficientDynamoDb.Internal.Operations.UpdateItem
             ddbWriter.JsonWriter.WriteEndObject();
         }
 
-        private void WriteExpressionAttributeValues(in DdbWriter ddbWriter, ref NoAllocStringBuilder builder, DdbClassInfo classInfo)
+        private void WriteExpressionAttributeValues(in DdbWriter ddbWriter, ref NoAllocStringBuilder builder, DdbClassInfo classInfo, ReadOnlySpan<bool> shouldWriteFlags)
         {
             ddbWriter.JsonWriter.WritePropertyName("ExpressionAttributeValues");
 
@@ -204,7 +209,7 @@ namespace EfficientDynamoDb.Internal.Operations.UpdateItem
                     continue;
                 }
                 
-                if (!property.ShouldWrite(_entity))
+                if (!shouldWriteFlags[i])
                     continue;
                 
                 builder.Append(":v");

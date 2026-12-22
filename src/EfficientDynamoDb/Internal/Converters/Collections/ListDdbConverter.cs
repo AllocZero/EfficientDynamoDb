@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using EfficientDynamoDb.Converters;
 using EfficientDynamoDb.DocumentModel;
+using EfficientDynamoDb.Internal.Constants;
 
 namespace EfficientDynamoDb.Internal.Converters.Collections
 {
@@ -64,7 +65,7 @@ namespace EfficientDynamoDb.Internal.Converters.Collections
         private void WriteInlined(in DdbWriter writer, ref List<T> value)
         {
             writer.JsonWriter.WriteStartObject();
-            writer.JsonWriter.WritePropertyName(DdbTypeNames.List);
+            writer.JsonWriter.WritePropertyName(DdbEncodedNames.List);
             
             writer.JsonWriter.WriteStartArray();
 

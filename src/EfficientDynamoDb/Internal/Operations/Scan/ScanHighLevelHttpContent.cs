@@ -70,7 +70,7 @@ namespace EfficientDynamoDb.Internal.Operations.Scan
         private void WriteExpressions(in DdbWriter writer, FilterBase? filterExpression, BuilderNode? projectedAttributesStart)
         {
             var builder = new NoAllocStringBuilder(stackalloc char[NoAllocStringBuilder.MaxStackAllocSize], true);
-            var visitor = new DdbExpressionVisitor(_context.Config.Metadata);
+            var visitor = DdbExpressionVisitor.Rent(_context.Config.Metadata);
             try
             {
                 var expressionValuesCount = 0;
@@ -94,6 +94,7 @@ namespace EfficientDynamoDb.Internal.Operations.Scan
             }
             finally
             {
+                DdbExpressionVisitor.Return(visitor);
                 builder.Dispose();
             }
         }

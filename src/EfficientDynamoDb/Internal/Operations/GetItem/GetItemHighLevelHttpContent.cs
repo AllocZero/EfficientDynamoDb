@@ -44,10 +44,9 @@ namespace EfficientDynamoDb.Internal.Operations.GetItem
 #pragma warning disable CA2014 // Do not use stackalloc in loops
                         var builder = new NoAllocStringBuilder(stackalloc char[NoAllocStringBuilder.MaxStackAllocSize], true);
 #pragma warning restore CA2014 // Do not use stackalloc in loops
+                        var visitor = DdbExpressionVisitor.Rent(_context.Config.Metadata);
                         try
                         {
-                            var visitor = new DdbExpressionVisitor(_context.Config.Metadata);
-
                             writer.JsonWriter.WriteProjectedAttributes(node, ref builder, visitor, _context.Config.Metadata);
 
                             if (visitor.CachedAttributeNames.Count > 0)
@@ -57,6 +56,7 @@ namespace EfficientDynamoDb.Internal.Operations.GetItem
                         }
                         finally
                         {
+                            DdbExpressionVisitor.Return(visitor);
                             builder.Dispose();
                         }
 
