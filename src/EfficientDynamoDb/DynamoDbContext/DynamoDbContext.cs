@@ -43,12 +43,18 @@ namespace EfficientDynamoDb
 
         private async ValueTask<TResult> ReadAsync<TResult>(HttpResponseMessage response, CancellationToken cancellationToken = default) where TResult : class
         {
-            await using var responseStream = await response.GetDecodedStreamAsync().ConfigureAwait(false);
+            await using var responseStream = await response.GetDecodedStreamAsync(cancellationToken).ConfigureAwait(false);
 
             var expectedCrc = response.GetExpectedCrc();
             var classInfo = Config.Metadata.GetOrAddClassInfo(typeof(TResult), typeof(JsonObjectDdbConverter<TResult>));
-            var result = await EntityDdbJsonReader.ReadAsync<TResult>(responseStream, classInfo, Config.Metadata, expectedCrc.HasValue, cancellationToken: cancellationToken).ConfigureAwait(false);
-            
+
+            var bufferSize = EntityDdbJsonReader.DefaultBufferSize;
+            var contentLength = response.Content.Headers.ContentLength;
+            if (contentLength.HasValue && contentLength.Value > bufferSize && contentLength.Value < 256 * 1024 && !response.IsGzipEncoded())
+                bufferSize = (int) contentLength.Value + 1;
+
+            var result = await EntityDdbJsonReader.ReadAsync<TResult>(responseStream, classInfo, Config.Metadata, expectedCrc.HasValue, bufferSize, cancellationToken).ConfigureAwait(false);
+
             if (expectedCrc.HasValue && expectedCrc.Value != result.Crc)
                 throw new ChecksumMismatchException();
 

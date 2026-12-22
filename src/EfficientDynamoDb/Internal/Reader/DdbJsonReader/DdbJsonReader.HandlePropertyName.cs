@@ -38,7 +38,8 @@ namespace EfficientDynamoDb.Internal.Reader
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static AttributeType GetDdbAttributeType(ref Utf8JsonReader reader)
         {
-            var key = reader.ValueSpan.Length > 1 ? MemoryMarshal.Read<short>(reader.ValueSpan) : reader.ValueSpan[0];
+            var span = reader.ValueSpan;
+            var key = span.Length > 1 ? Unsafe.ReadUnaligned<short>(ref MemoryMarshal.GetReference(span)) : span[0];
 
             return AttributeTypesMap.Get(key);
         }
