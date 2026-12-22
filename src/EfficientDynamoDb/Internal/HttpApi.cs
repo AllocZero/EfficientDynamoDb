@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using EfficientDynamoDb.Exceptions;
+using EfficientDynamoDb.Internal.Constants;
 using EfficientDynamoDb.Internal.JsonConverters;
 using EfficientDynamoDb.Internal.Signing;
 using EfficientDynamoDb.Internal.Signing.Crypto;
@@ -60,7 +61,8 @@ namespace EfficientDynamoDb.Internal
                 {
                     using var request = new HttpRequestMessage(HttpMethod.Post, _requestUri);
                     request.Content = httpContent;
-                    request.Headers.AcceptEncoding.Add(new("gzip"));
+                    // Validation is redundant for a constant value
+                    request.Headers.TryAddWithoutValidation(HeaderKeys.AcceptEncodingHeader, "gzip");
 
                     try
                     {

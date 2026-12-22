@@ -33,6 +33,17 @@ namespace EfficientDynamoDb.Tests.Internal
             }
         }
 
+        [Test]
+        public async Task Send_ShouldRequestGzip()
+        {
+            var handler = new StubHandler();
+            using var client = new HttpClient(handler);
+
+            await CreateContext(RegionEndpoint.USEast1, client).DescribeTableAsync("table");
+
+            handler.AcceptEncoding.ShouldBe("gzip");
+        }
+
         private static DynamoDbManagementContext CreateContext(RegionEndpoint region, HttpClient client) =>
             new DynamoDbManagementContext(new DynamoDbContextConfig(region, new AwsCredentials("access", "secret"))
             {
@@ -52,9 +63,12 @@ namespace EfficientDynamoDb.Tests.Internal
         {
             public string? RequestUri { get; private set; }
 
+            public string? AcceptEncoding { get; private set; }
+
             protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
                 RequestUri = request.RequestUri!.ToString();
+                AcceptEncoding = request.Headers.AcceptEncoding.ToString();
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = new StringContent("{}", Encoding.UTF8, "application/x-amz-json-1.0")

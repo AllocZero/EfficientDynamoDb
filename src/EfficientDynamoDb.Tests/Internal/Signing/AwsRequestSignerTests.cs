@@ -43,9 +43,11 @@ namespace EfficientDynamoDb.Tests.Internal.Signing
         {
             using var client = new HttpClient();
             client.DefaultRequestHeaders.Add("x-custom", "value");
-            using var request = Sign(new AwsCredentials("access", "secret", "token"), Timestamp, client: client);
+            using var message = new HttpRequestMessage(HttpMethod.Post, RegionEndpoint.USEast1.BuildRequestUri(ServiceNames.DynamoDb));
+            message.Headers.TryAddWithoutValidation("Accept-Encoding", "gzip");
+            using var request = Sign(new AwsCredentials("access", "secret", "token"), Timestamp, client: client, message: message);
 
-            AssertSigned(request, "access", "secret", "token", "us-east-1", "20261221T235959Z", ("x-custom", "value"));
+            AssertSigned(request, "access", "secret", "token", "us-east-1", "20261221T235959Z", ("accept-encoding", "gzip"), ("x-custom", "value"));
         }
 
         [Test]
@@ -109,15 +111,15 @@ namespace EfficientDynamoDb.Tests.Internal.Signing
         }
 
         private static HttpRequestMessage Sign(AwsCredentials credentials, DateTime timestamp, string region = "us-east-1", HttpClient? client = null,
-            SigningKeyCache? cache = null)
+            SigningKeyCache? cache = null, HttpRequestMessage? message = null)
         {
-            return Sign(credentials, timestamp, RegionEndpoint.Create(region), client, cache);
+            return Sign(credentials, timestamp, RegionEndpoint.Create(region), client, cache, message);
         }
 
         private static HttpRequestMessage Sign(AwsCredentials credentials, DateTime timestamp, RegionEndpoint endpoint, HttpClient? client = null,
-            SigningKeyCache? cache = null)
+            SigningKeyCache? cache = null, HttpRequestMessage? message = null)
         {
-            var request = new HttpRequestMessage(HttpMethod.Post, endpoint.BuildRequestUri(ServiceNames.DynamoDb));
+            var request = message ?? new HttpRequestMessage(HttpMethod.Post, endpoint.BuildRequestUri(ServiceNames.DynamoDb));
             using var stream = new RecyclableMemoryStream(StreamManager);
             stream.Write(Encoding.UTF8.GetBytes(Body));
             using var defaultClient = new HttpClient();
