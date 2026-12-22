@@ -24,7 +24,9 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 8
+        dotnet-version: |
+          8
+          10
     - name: Restore dependencies
       run: dotnet restore
     - name: Build Unit Tests Project
@@ -41,7 +43,9 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 8
+        dotnet-version: |
+          8
+          10
     - name: Set up Docker Compose
       uses: docker/setup-compose-action@v1
     - name: Start Docker Compose services
@@ -69,7 +73,9 @@ jobs:
     - name: Setup .NET
       uses: actions/setup-dotnet@v4
       with:
-        dotnet-version: 8
+        dotnet-version: |
+          8
+          10
     - name: Restore dependencies
       run: dotnet restore
     - name: Build Main Project
