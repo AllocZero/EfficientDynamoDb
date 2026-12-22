@@ -27,10 +27,16 @@ namespace EfficientDynamoDb.Internal.Signing
 
         public SigningMetadata(RegionEndpoint regionEndpoint, AwsCredentials credentials, in DateTime timestamp,
             HttpRequestHeaders defaultRequestHeaders, Uri? baseAddress, string serviceName)
+            : this(regionEndpoint, credentials, timestamp.ToIso8601BasicDateTime(), defaultRequestHeaders, baseAddress, serviceName)
+        {
+        }
+
+        public SigningMetadata(RegionEndpoint regionEndpoint, AwsCredentials credentials, string timestampIso8601BasicDateTimeString,
+            HttpRequestHeaders defaultRequestHeaders, Uri? baseAddress, string serviceName)
         {
             RegionEndpoint = regionEndpoint;
             Credentials = credentials;
-            TimestampIso8601BasicDateTimeString = timestamp.ToIso8601BasicDateTime();
+            TimestampIso8601BasicDateTimeString = timestampIso8601BasicDateTimeString;
             DefaultRequestHeaders = defaultRequestHeaders;
             HasDefaultRequestHeaders = defaultRequestHeaders.NonValidated.Count > 0;
             BaseAddress = baseAddress;
