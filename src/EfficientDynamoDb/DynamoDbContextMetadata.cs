@@ -54,24 +54,39 @@ namespace EfficientDynamoDb
 
         public DdbConverter GetOrAddConverter(Type propertyType) => GetOrAddConverter(propertyType, null);
         
-        public DdbConverter GetOrAddConverter(Type propertyType, Type? converterType) => _cache.GetOrAdd((propertyType, converterType), x => GetOrAddCachedConverter(x.PropertyType, x.ConverterType));
+        public DdbConverter GetOrAddConverter(Type propertyType, Type? converterType)
+        {
+            var key = (propertyType, converterType);
+            if (_cache.TryGetValue(key, out var converter))
+                return converter;
+
+            return _cache.GetOrAdd(key, static (x, metadata) => metadata.GetOrAddCachedConverter(x.PropertyType, x.ConverterType), this);
+        }
 
         internal DdbClassInfo GetOrAddClassInfo<T>() where T : class => GetOrAddClassInfo(typeof(T));
         
         internal DdbClassInfo GetOrAddClassInfo(Type classType)
         {
-            return _classInfoCache.GetOrAdd((classType, null), (x, metadata) =>
+            var key = (classType, (Type?) null);
+            if (_classInfoCache.TryGetValue(key, out var classInfo))
+                return classInfo;
+
+            return _classInfoCache.GetOrAdd(key, static (x, metadata) =>
             {
                 var converterType = x.ClassType.GetCustomAttribute<DynamoDbConverterAttribute>(true)?.ConverterType;
                 var converter = metadata.GetOrAddConverter(x.ClassType, converterType);
 
-                return GetOrAddClassInfo(x.ClassType, converter.GetType());
+                return metadata.GetOrAddClassInfo(x.ClassType, converter.GetType());
             }, this);
         }
 
         internal DdbClassInfo GetOrAddClassInfo(Type classType, Type converterType)
         {
-            return _classInfoCache.GetOrAdd((classType, converterType), (x, metadata) =>
+            var key = (classType, (Type?) converterType);
+            if (_classInfoCache.TryGetValue(key, out var classInfo))
+                return classInfo;
+
+            return _classInfoCache.GetOrAdd(key, static (x, metadata) =>
             {
                 var converter = metadata.GetOrAddConverter(x.ClassType, x.ConverterType);
                 return new DdbClassInfo(x.ClassType, metadata, converter);
@@ -81,8 +96,11 @@ namespace EfficientDynamoDb
         internal DdbClassInfo GetOrAddClassInfo(Type classType, DdbConverter converter)
         {
             var converterType = converter.GetType();
-            
-            return _classInfoCache.GetOrAdd((classType, converterType), (x, args) => new DdbClassInfo(x.ClassType, args.Metadata, args.Converter), (Metadata: this, Converter: converter));
+            var key = (classType, (Type?) converterType);
+            if (_classInfoCache.TryGetValue(key, out var classInfo))
+                return classInfo;
+
+            return _classInfoCache.GetOrAdd(key, static (x, args) => new DdbClassInfo(x.ClassType, args.Metadata, args.Converter), (Metadata: this, Converter: converter));
         }
         
         private DdbConverter GetOrAddCachedConverter(Type propertyType, Type? converterType)
