@@ -1,0 +1,32 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: '0 19 * * *' # Every day at 19:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # Required to list runs and dispatch build.yml
+
+jobs:
+  trigger:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Publish if the library changed since the last nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh run list --workflow build.yml --event workflow_dispatch \
+            --branch main --status success --limit 1 \
+            --json headSha --jq '.[0].headSha // ""')
+
+          if [ -n "$last" ] && git diff --quiet "$last" HEAD -- src/EfficientDynamoDb; then
+            echo "No library changes since $last, skipping"
+          else
+            gh workflow run build.yml --ref main
+          fi
