@@ -19,6 +19,9 @@ namespace EfficientDynamoDb.Internal.TypeParsers
                 return false;
             }
 
+            if (UpperSnakeCaseEnumCache<TEnum>.TryGetValue(value, out result))
+                return true;
+
             Debug.Assert(value.Length <= NoAllocStringBuilder.MaxStackAllocSize);
             Span<char> buffer = stackalloc char[value.Length];
             var sb = new NoAllocStringBuilder(in buffer, true);
