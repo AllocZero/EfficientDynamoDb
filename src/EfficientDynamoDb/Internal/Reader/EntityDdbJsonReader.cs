@@ -47,7 +47,7 @@ namespace EfficientDynamoDb.Internal.Reader
                             }
                             
                             if(returnCrc)
-                                crc = Crc32Algorithm.Append(crc, buffer, bytesInBuffer, bytesRead);
+                                crc = Crc32Algorithm.Append(crc, new ReadOnlySpan<byte>(buffer, bytesInBuffer, bytesRead));
 
                             bytesInBuffer += bytesRead;
 
