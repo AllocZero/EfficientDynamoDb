@@ -23,14 +23,15 @@ namespace EfficientDynamoDb.Internal
         
         private readonly DynamoDbContextConfig _config;
         private readonly string _serviceName;
-        private readonly string _requestUri;
+        private readonly Uri _requestUri;
         private readonly SigningKeyCache _signingKeyCache = new();
 
         public HttpApi(DynamoDbContextConfig config, string serviceName)
         {
             _config = config;
             _serviceName = serviceName;
-            _requestUri = config.RegionEndpoint.BuildRequestUri(serviceName);
+            // Request URI can be relative when HttpClient has a base address
+            _requestUri = new Uri(config.RegionEndpoint.BuildRequestUri(serviceName), UriKind.RelativeOrAbsolute);
         }
 
         public async ValueTask<HttpResponseMessage> SendAsync(HttpContent httpContent, CancellationToken cancellationToken = default)
