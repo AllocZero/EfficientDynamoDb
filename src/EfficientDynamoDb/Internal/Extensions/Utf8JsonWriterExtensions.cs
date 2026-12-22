@@ -34,9 +34,9 @@ namespace EfficientDynamoDb.Internal.Extensions
             var enumString = value.ToString();
 
             Span<char> buffer = stackalloc char[enumString.Length * 2]; // Allocate enough space to account for new underscores
-            enumString.ToUpperSnakeCaseAscii(buffer);
+            var charsWritten = enumString.ToUpperSnakeCaseAscii(buffer);
 
-            writer.WriteString(label, buffer);
+            writer.WriteString(label, buffer[..charsWritten]);
         }
 
 
