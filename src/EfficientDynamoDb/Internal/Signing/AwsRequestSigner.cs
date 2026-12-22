@@ -1,5 +1,6 @@
 using System;
 using System.Buffers;
+using System.IO;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
@@ -7,7 +8,6 @@ using System.Text;
 using EfficientDynamoDb.Internal.Constants;
 using EfficientDynamoDb.Internal.Core;
 using EfficientDynamoDb.Internal.Signing.Builders;
-using Microsoft.IO;
 
 namespace EfficientDynamoDb.Internal.Signing
 {
@@ -26,22 +26,36 @@ namespace EfficientDynamoDb.Internal.Signing
         private const string SignedHeadersNoToken = "host;x-amz-date";
         private const string SignedHeadersWithToken = "host;x-amz-date;x-amz-security-token";
 
-        public static void Sign(HttpRequestMessage request, RecyclableMemoryStream content, in SigningMetadata metadata)
+        public static void Sign(HttpRequestMessage request, Stream content, in SigningMetadata metadata)
         {
-            var sequence = content.GetReadOnlySequence();
-            var data = sequence.IsSingleSegment ? sequence.First : content.GetBuffer();
-            Sign(request, data.Span.Slice(0, (int) sequence.Length), in metadata);
+            if (content is MemoryStream memoryStream && memoryStream.TryGetBuffer(out var segment))
+            {
+                Sign(request, segment.AsSpan(), in metadata);
+                return;
+            }
+
+            Span<byte> contentHash = stackalloc byte[32];
+            SHA256.HashData(content, contentHash);
+            if (content.CanSeek)
+                content.Position = 0;
+
+            SignCore(request, contentHash, in metadata);
         }
 
         public static void Sign(HttpRequestMessage request, ReadOnlySpan<byte> content, in SigningMetadata metadata)
+        {
+            Span<byte> contentHash = stackalloc byte[32];
+            SHA256.HashData(content, contentHash);
+            SignCore(request, contentHash, in metadata);
+        }
+
+        private static void SignCore(HttpRequestMessage request, Span<byte> contentHash, in SigningMetadata metadata)
         {
             ValidateInput(request, metadata.ServiceName);
             UpdateRequestUri(metadata.BaseAddress, request);
 
             request.Headers.TryAddWithoutValidation(HeaderKeys.XAmzDateHeader, metadata.TimestampIso8601BasicDateTimeString);
 
-            Span<byte> contentHash = stackalloc byte[32];
-            SHA256.HashData(content, contentHash);
             var host = AddConditionalHeaders(request, in metadata);
 
             if (!metadata.HasDefaultRequestHeaders && string.IsNullOrEmpty(request.RequestUri!.Query))

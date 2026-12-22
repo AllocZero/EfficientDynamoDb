@@ -79,23 +79,6 @@ namespace EfficientDynamoDb.Internal.Core
             _stream = null;
             Dispose();
         }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        internal void FlushSync(Utf8JsonWriter writer)
-        {
-            if (_stream == null)
-                return;
-
-            if (writer.BytesPending > 0)
-                writer.Flush();
-
-            if (_index == 0)
-                return;
-
-            _stream.Write(_rentedBuffer!, 0, _index);
-            ClearHelper();
-            _flushThreshold = CalculateFlushThreshold();
-        }
         
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool ShouldFlush(Utf8JsonWriter writer)

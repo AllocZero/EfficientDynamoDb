@@ -28,7 +28,6 @@ using EfficientDynamoDb.Operations.BatchWriteItem;
 using EfficientDynamoDb.Operations.GetItem;
 using EfficientDynamoDb.Operations.Query;
 using EfficientDynamoDb.Operations.Shared;
-using Microsoft.IO;
 
 namespace Benchmarks
 {
@@ -41,9 +40,9 @@ namespace Benchmarks
 
         private HttpClient _httpClient = null!;
         private HttpRequestMessage _smallSignRequest = null!;
-        private RecyclableMemoryStream _smallSignStream = null!;
+        private Stream _smallSignStream = null!;
         private HttpRequestMessage _mediumSignRequest = null!;
-        private RecyclableMemoryStream _mediumSignStream = null!;
+        private Stream _mediumSignStream = null!;
         private AwsCredentials _credentials = null!;
         private AwsCredentials _tokenCredentials = null!;
         private DateTime _signTime;
@@ -79,7 +78,7 @@ namespace Benchmarks
             {
                 Content = smallContent
             };
-            _smallSignStream = (RecyclableMemoryStream) await smallContent.ReadAsStreamAsync().ConfigureAwait(false);
+            _smallSignStream = await smallContent.ReadAsStreamAsync().ConfigureAwait(false);
 
             // Medium signing payload (BatchWrite 10 items)
             var batchItems = _batchEntities.Select(Batch.PutItem).ToArray();
@@ -89,7 +88,7 @@ namespace Benchmarks
             {
                 Content = mediumContent
             };
-            _mediumSignStream = (RecyclableMemoryStream) await mediumContent.ReadAsStreamAsync().ConfigureAwait(false);
+            _mediumSignStream = await mediumContent.ReadAsStreamAsync().ConfigureAwait(false);
 
             // Response payloads
             using (var ms = new MemoryStream())

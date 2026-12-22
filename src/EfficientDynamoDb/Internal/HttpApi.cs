@@ -9,7 +9,6 @@ using EfficientDynamoDb.Exceptions;
 using EfficientDynamoDb.Internal.JsonConverters;
 using EfficientDynamoDb.Internal.Operations.Shared;
 using EfficientDynamoDb.Internal.Signing;
-using Microsoft.IO;
 
 namespace EfficientDynamoDb.Internal
 {
@@ -73,7 +72,7 @@ namespace EfficientDynamoDb.Internal
                         }
                         else
                         {
-                            var stream = (RecyclableMemoryStream) await httpContent.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                            var stream = await httpContent.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
                             AwsRequestSigner.Sign(request, stream, in metadata);
                         }
 

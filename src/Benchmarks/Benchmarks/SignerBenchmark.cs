@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Net.Http;
 using System.Threading.Tasks;
 using BenchmarkDotNet.Attributes;
@@ -10,7 +11,6 @@ using EfficientDynamoDb.Internal.Operations.GetItem;
 using EfficientDynamoDb.Internal.Signing;
 using EfficientDynamoDb.Operations.GetItem;
 using EfficientDynamoDb.Operations.Shared;
-using Microsoft.IO;
 
 namespace Benchmarks
 {
@@ -19,7 +19,7 @@ namespace Benchmarks
     public class SignerBenchmark
     {
         private HttpRequestMessage _httpRequest;
-        private RecyclableMemoryStream _contentStream;
+        private Stream _contentStream;
         private readonly HttpClient _httpClient = new HttpClient();
         
         [GlobalSetup]
@@ -40,7 +40,7 @@ namespace Benchmarks
             {
                 Content = httpContent
             };
-            _contentStream = (RecyclableMemoryStream) await _httpRequest.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            _contentStream = await _httpRequest.Content.ReadAsStreamAsync().ConfigureAwait(false);
         }
         
         

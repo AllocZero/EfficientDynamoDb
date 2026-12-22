@@ -8,13 +8,11 @@ using System.Threading;
 using System.Threading.Tasks;
 using EfficientDynamoDb.Converters;
 using EfficientDynamoDb.Internal.Core;
-using Microsoft.IO;
 
 namespace EfficientDynamoDb.Internal.Operations.Shared
 {
     internal abstract class DynamoDbHttpContent : HttpContent
     {
-        internal static readonly RecyclableMemoryStreamManager MemoryStreamManager = new RecyclableMemoryStreamManager();
         private static readonly JsonWriterOptions JsonWriterOptions = new JsonWriterOptions {SkipValidation = true};
 
         private sealed class PooledWriter
@@ -31,7 +29,6 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
 
         private static readonly PooledWriter?[] WriterPool = new PooledWriter?[Math.Min(Environment.ProcessorCount * 2, 32)];
 
-        private MemoryStream? _pooledContentStream;
         private byte[]? _serializedBuffer;
         private int _serializedLength;
 
@@ -126,59 +123,6 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
             }
         }
 
-        internal ValueTask<RecyclableMemoryStream> GetPooledContentStreamAsync()
-        {
-            if (_pooledContentStream is RecyclableMemoryStream existing)
-                return new ValueTask<RecyclableMemoryStream>(existing);
-
-            var stream = (RecyclableMemoryStream) MemoryStreamManager.GetStream();
-            _pooledContentStream = stream;
-
-            var pooled = RentWriter(stream);
-            var ddbWriter = new DdbWriter(pooled.JsonWriter, pooled.BufferWriter);
-            ValueTask writeTask;
-            try
-            {
-                writeTask = WriteDataAsync(ddbWriter);
-            }
-            catch
-            {
-                ReturnWriter(pooled);
-                throw;
-            }
-
-            if (writeTask.IsCompletedSuccessfully)
-            {
-                try
-                {
-                    pooled.BufferWriter.FlushSync(pooled.JsonWriter);
-                    stream.Position = 0;
-                    return new ValueTask<RecyclableMemoryStream>(stream);
-                }
-                finally
-                {
-                    ReturnWriter(pooled);
-                }
-            }
-
-            return FinishGetPooledContentStreamAsync(stream, pooled, writeTask);
-        }
-
-        private static async ValueTask<RecyclableMemoryStream> FinishGetPooledContentStreamAsync(RecyclableMemoryStream stream, PooledWriter pooled, ValueTask writeTask)
-        {
-            try
-            {
-                await writeTask.ConfigureAwait(false);
-                await pooled.BufferWriter.FlushAsync(pooled.JsonWriter).ConfigureAwait(false);
-                stream.Position = 0;
-                return stream;
-            }
-            finally
-            {
-                ReturnWriter(pooled);
-            }
-        }
-
         protected override Task<Stream> CreateContentReadStreamAsync()
         {
             if (_serializedBuffer != null)
@@ -187,13 +131,17 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
             if (!GlobalDynamoDbConfig.UseMemoryStreamPooling)
                 return base.CreateContentReadStreamAsync();
 
-            var vt = GetPooledContentStreamAsync();
+            var vt = GetSerializedContentAsync();
             if (vt.IsCompletedSuccessfully)
-                return Task.FromResult<Stream>(vt.Result);
+                return Task.FromResult<Stream>(new MemoryStream(_serializedBuffer!, 0, _serializedLength, writable: false, publiclyVisible: true));
 
             return AwaitStreamAsync(vt);
 
-            static async Task<Stream> AwaitStreamAsync(ValueTask<RecyclableMemoryStream> task) => await task.ConfigureAwait(false);
+            async Task<Stream> AwaitStreamAsync(ValueTask<ReadOnlyMemory<byte>> task)
+            {
+                await task.ConfigureAwait(false);
+                return new MemoryStream(_serializedBuffer!, 0, _serializedLength, writable: false, publiclyVisible: true);
+            }
         }
 
         protected override void Dispose(bool disposing)
@@ -202,9 +150,6 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
 
             if (disposing)
             {
-                _pooledContentStream?.Dispose();
-                _pooledContentStream = null;
-
                 var buffer = _serializedBuffer;
                 if (buffer != null)
                 {
@@ -225,13 +170,6 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
 
         private async Task SerializeToStreamSlowAsync(Stream stream)
         {
-            if (_pooledContentStream?.Length > 0)
-            {
-                await _pooledContentStream.CopyToAsync(stream).ConfigureAwait(false);
-                _pooledContentStream.Position = 0;
-                return;
-            }
-
             var pooled = RentWriter(stream);
             try
             {
@@ -253,18 +191,12 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
                 return true;
             }
 
-            if (_pooledContentStream != null)
-            {
-                length = _pooledContentStream.Length;
-                return true;
-            }
-
             length = 0;
             return false;
         }
 
         /// <summary>
-        /// When implementation suspects that amount of bytes written is close to 16KB, it should call <see cref="PooledByteBufferWriter.ShouldWrite"/> and in case of true result - call <see cref="PooledByteBufferWriter.WriteToStreamAsync"/>. <br/><br/>
+        /// When implementation suspects that amount of bytes written is close to 16KB, it should call <see cref="PooledByteBufferWriter.ShouldFlush"/> and in case of true result - call <see cref="PooledByteBufferWriter.FlushAsync"/>. <br/><br/>
         /// Keep in mind that <see cref="ValueTask"/> calls have a certain overhead, so we only want keep asynchronous writes for request content builders. <br/>
         /// Write implementations of <see cref="IAttributeValue"/> continue to be synchronous and in general are not expected to produce JSON bigger than 16KB.
         /// </summary>

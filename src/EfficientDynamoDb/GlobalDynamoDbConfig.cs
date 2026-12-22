@@ -3,7 +3,7 @@ namespace EfficientDynamoDb
     public static class GlobalDynamoDbConfig
     {
         /// <summary>
-        /// Uses custom memory stream implementation (does not use ArrayPool).
+        /// Pools serialized request buffers using <see cref="System.Buffers.ArrayPool{T}"/> to avoid per-request allocations.
         /// </summary>
         public static bool UseMemoryStreamPooling { get; set; } = true;
 
