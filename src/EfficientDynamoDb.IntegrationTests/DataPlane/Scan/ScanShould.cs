@@ -219,19 +219,19 @@ public class ScanShould
     [Test]
     public async Task ScanWithResponseMetadataSuccessfully()
     {
+        // Limit is applied before the filter, so with a limit the page may only contain items of the fixtures running in parallel
         var response = await _context.Scan<TestUser>()
             .WithFilterExpression(x => x.On(y => y.PartitionKey).BeginsWith($"{KeyPrefix}-pk-"))
             .ReturnConsumedCapacity(ReturnConsumedCapacity.Total)
-            .WithLimit(3)
             .ToResponseAsync();
 
         response.ShouldNotBeNull();
-        response.Items.Count.ShouldBeLessThanOrEqualTo(3);
+        response.Items.ShouldBe(_testUsers, ignoreOrder: true);
         response.ConsumedCapacity.ShouldNotBeNull();
         response.ConsumedCapacity.TableName.ShouldBe(TestHelper.TestTableName);
         response.ConsumedCapacity.CapacityUnits.ShouldBeGreaterThan(0);
-        response.Count.ShouldBeGreaterThan(0);
-        response.ScannedCount.ShouldBeGreaterThan(0);
+        response.Count.ShouldBe(_testUsers.Count);
+        response.ScannedCount.ShouldBeGreaterThanOrEqualTo(response.Count);
     }
 
     [Test]
