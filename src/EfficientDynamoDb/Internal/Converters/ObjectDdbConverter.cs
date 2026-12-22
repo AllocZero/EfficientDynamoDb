@@ -12,6 +12,7 @@ namespace EfficientDynamoDb.Internal.Converters
     internal sealed class ObjectDdbConverter<T> : DdbResumableConverter<T?> where T : class
     {
         private readonly DynamoDbContextMetadata _metadata;
+        private DdbClassInfo? _classInfo;
         
         internal override DdbClassType ClassType => DdbClassType.Object;
 
@@ -201,9 +202,10 @@ namespace EfficientDynamoDb.Internal.Converters
             writer.JsonWriter.WritePropertyName(DdbTypeNames.Map);
             
             writer.JsonWriter.WriteStartObject();
-            foreach (var property in _metadata.GetOrAddClassInfo(typeof(T)).Properties)
+            var properties = (_classInfo ??= _metadata.GetOrAddClassInfo(typeof(T))).Properties;
+            for (var i = 0; i < properties.Length; i++)
             {
-                property.Write(value!, in writer);
+                properties[i].Write(value!, in writer);
             }
             
             writer.JsonWriter.WriteEndObject();
