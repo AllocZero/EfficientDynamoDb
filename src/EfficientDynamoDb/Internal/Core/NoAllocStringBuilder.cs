@@ -68,10 +68,12 @@ namespace EfficientDynamoDb.Internal.Core
         public void Append(int value)
         {
             if (!value.TryFormat(_buffer.Slice(_index), out var charsWritten))
+            {
                 Resize(_buffer.Length + PrimitiveLengths.Int);
 
-            if (!value.TryFormat(_buffer.Slice(_index), out charsWritten))
-                Debug.Fail("Format should always be successful after resize");
+                if (!value.TryFormat(_buffer.Slice(_index), out charsWritten))
+                    Debug.Fail("Format should always be successful after resize");
+            }
 
             _index += charsWritten;
         }

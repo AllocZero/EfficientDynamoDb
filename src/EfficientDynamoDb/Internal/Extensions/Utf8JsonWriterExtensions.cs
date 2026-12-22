@@ -221,7 +221,7 @@ namespace EfficientDynamoDb.Internal.Extensions
         
         public static void WriteConditionExpression(this in DdbWriter writer, FilterBase condition, DynamoDbContextMetadata metadata)
         {
-            var visitor = new DdbExpressionVisitor(metadata);
+            var visitor = DdbExpressionVisitor.Rent(metadata);
             var builder = new NoAllocStringBuilder(stackalloc char[NoAllocStringBuilder.MaxStackAllocSize], true);
             try
             {
@@ -229,6 +229,7 @@ namespace EfficientDynamoDb.Internal.Extensions
             }
             finally
             {
+                DdbExpressionVisitor.Return(visitor);
                 builder.Dispose();
             }
         }
