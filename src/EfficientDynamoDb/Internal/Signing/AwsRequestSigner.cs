@@ -65,8 +65,10 @@ namespace EfficientDynamoDb.Internal.Signing
         {
             if (metadata.Credentials.UseToken)
                 request.Headers.Add(HeaderKeys.XAmzSecurityTokenHeader, metadata.Credentials.Token);
+            // Skipping validation is only safe because the value comes from Uri.Host, which is already parsed and can't contain new lines.
+            // Any other source, e.g. a raw string, has to be validated.
             if (!request.Headers.Contains(HeaderKeys.HostHeader))
-                request.Headers.Add(HeaderKeys.HostHeader, request.RequestUri!.Host);
+                request.Headers.TryAddWithoutValidation(HeaderKeys.HostHeader, request.RequestUri!.Host);
             // if (RegionEndpoint.ServiceName == ServiceNames.S3)
                 // request.Headers.Add(HeaderKeys.XAmzContentSha256Header, contentHash);
         }
