@@ -7,30 +7,27 @@ namespace EfficientDynamoDb.Internal.Signing.Crypto
 {
     internal static class CryptoService
     {
-        [ThreadStatic] private static HashAlgorithm? _hashAlgorithm;
-        
-        private static HashAlgorithm Sha256HashAlgorithmInstance => _hashAlgorithm ??= SHA256.Create();
+        public static byte[] ComputeSha256Hash(Stream stream) => SHA256.HashData(stream);
 
-        public static byte[] ComputeSha256Hash(Stream stream) => Sha256HashAlgorithmInstance.ComputeHash(stream);
-
-        public static byte[] ComputeSha256Hash(byte[] data) => Sha256HashAlgorithmInstance.ComputeHash(data);
+        public static byte[] ComputeSha256Hash(byte[] data) => SHA256.HashData(data);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static void ComputeSha256Hash(in ReadOnlySpan<byte> data, Span<byte> destination, out int bytesWritten)
         {
-            if (!Sha256HashAlgorithmInstance.TryComputeHash(data, destination, out bytesWritten))
-                throw new InvalidOperationException("Couldn't compute SHA256 hash");
+            bytesWritten = SHA256.HashData(data, destination);
         }
-        
-        public static bool TryComputeSha256Hash(in ReadOnlySpan<byte> data, Span<byte> destination, out int bytesWritten) => Sha256HashAlgorithmInstance.TryComputeHash(data, destination, out bytesWritten);
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static bool TryHmacSignBinary(KeyedHashAlgorithm algorithm, ReadOnlySpan<byte> data, Span<byte> destination, out int bytesWritten)
+        public static bool TryComputeSha256Hash(in ReadOnlySpan<byte> data, Span<byte> destination, out int bytesWritten) =>
+            SHA256.TryHashData(data, destination, out bytesWritten);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool TryHmacSignBinary(ReadOnlySpan<byte> key, ReadOnlySpan<byte> data, Span<byte> destination, out int bytesWritten)
         {
             if (data.Length == 0)
                 throw new ArgumentNullException(nameof(data), "Please specify data to sign.");
 
-            return algorithm.TryComputeHash(data, destination, out bytesWritten);
+            return HMACSHA256.TryHashData(key, data, destination, out bytesWritten);
         }
     }
 }

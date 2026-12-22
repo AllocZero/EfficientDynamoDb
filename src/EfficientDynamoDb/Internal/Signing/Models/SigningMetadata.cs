@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
 using EfficientDynamoDb.Configs;
@@ -16,14 +15,16 @@ namespace EfficientDynamoDb.Internal.Signing
 
         public string TimestampIso8601BasicDateTimeString { get; }
 
-        public ReadOnlySpan<char> TimestampIso8601BasicDateString => TimestampIso8601BasicDateTimeString.AsSpan().Slice(0, 8);
+        public ReadOnlySpan<char> TimestampIso8601BasicDateString => TimestampIso8601BasicDateTimeString.AsSpan(0, 8);
+
+        public int DateDayNumber { get; }
 
         public HttpRequestHeaders DefaultRequestHeaders { get; }
-        
+
         public bool HasDefaultRequestHeaders { get; }
 
         public Uri? BaseAddress { get; }
-        
+
         public string ServiceName { get; }
 
         public SigningMetadata(RegionEndpoint regionEndpoint, AwsCredentials credentials, in DateTime timestamp,
@@ -32,8 +33,9 @@ namespace EfficientDynamoDb.Internal.Signing
             RegionEndpoint = regionEndpoint;
             Credentials = credentials;
             TimestampIso8601BasicDateTimeString = timestamp.ToIso8601BasicDateTime();
+            DateDayNumber = (int) (timestamp.Ticks / TimeSpan.TicksPerDay);
             DefaultRequestHeaders = defaultRequestHeaders;
-            HasDefaultRequestHeaders = defaultRequestHeaders.Any();
+            HasDefaultRequestHeaders = defaultRequestHeaders.NonValidated.Count > 0;
             BaseAddress = baseAddress;
             ServiceName = serviceName;
         }
