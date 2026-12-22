@@ -1,4 +1,5 @@
 using System;
+using System.IO.Hashing;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -11,7 +12,6 @@ using EfficientDynamoDb.DocumentModel;
 using EfficientDynamoDb.Exceptions;
 using EfficientDynamoDb.Operations.GetItem;
 using EfficientDynamoDb.Operations.Shared;
-using EfficientDynamoDb.Tests.Internal.Crc;
 using NUnit.Framework;
 using Shouldly;
 
@@ -51,7 +51,7 @@ namespace EfficientDynamoDb.Tests.Internal.Reader
         private static DynamoDbContext CreateContext(int length, bool isValid)
         {
             var body = Encoding.UTF8.GetBytes($"{{\"Item\":{{\"pk\":{{\"S\":\"{new string('a', length)}\"}}}}}}");
-            var crc = ReferenceCrc32.Append(0, body);
+            var crc = Crc32.HashToUInt32(body);
             return new DynamoDbContext(new DynamoDbContextConfig(RegionEndpoint.USEast1, new AwsCredentials("access", "secret"))
             {
                 HttpClientFactory = new HttpClientFactoryStub(new HttpClient(new HandlerStub(body, isValid ? crc : crc + 1)))

@@ -10,7 +10,7 @@ using Shouldly;
 namespace EfficientDynamoDb.Tests.Internal.Crc
 {
     /// <summary>
-    /// Compares the port with the original implementation from System.IO.Hashing and with a simple bitwise implementation.
+    /// Compares the port with the original implementation from System.IO.Hashing.
     /// </summary>
     [TestFixture]
     public class Crc32AlgorithmTests
@@ -83,7 +83,7 @@ namespace EfficientDynamoDb.Tests.Internal.Crc
                     var source = data.AsSpan(offset, length);
                     var actual = Crc32Algorithm.Compute(source);
 
-                    if (actual != ReferenceCrc32.Append(0, source) || actual != Crc32.HashToUInt32(source))
+                    if (actual != Crc32.HashToUInt32(source))
                         Assert.Fail($"Wrong checksum for offset {offset} and length {length}.");
                 }
             }
@@ -93,7 +93,7 @@ namespace EfficientDynamoDb.Tests.Internal.Crc
         public void Append_SplitAtEveryPosition_ShouldMatchSinglePass([Values(15, 16, 127, 128, 129, 1000)] int length)
         {
             var data = CreateData(length);
-            var expected = ReferenceCrc32.Append(0, data);
+            var expected = Crc32.HashToUInt32(data);
 
             for (var split = 0; split <= length; split++)
             {
@@ -110,7 +110,6 @@ namespace EfficientDynamoDb.Tests.Internal.Crc
             var data = CreateData(length);
             var actual = Crc32Algorithm.Compute(data);
 
-            actual.ShouldBe(ReferenceCrc32.Append(0, data));
             actual.ShouldBe(Crc32.HashToUInt32(data));
         }
 
