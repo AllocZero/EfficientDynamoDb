@@ -66,6 +66,9 @@ namespace EfficientDynamoDb.Internal.Crc
         // https://github.com/intel/isa-l/blob/33a2d9484595c2d6516c920ce39a694c144ddf69/crc/crc32_ieee_by4.asm
         // https://github.com/SixLabors/ImageSharp/blob/f4f689ce67ecbcc35cebddba5aacb603e6d1068a/src/ImageSharp/Formats/Png/Zlib/Crc32.cs#L80
         //
+        // Wider vectors (.NET 10+) are left out on purpose: 512-bit gains were unreliable and varied with the JIT's profile-guided
+        // optimizations, while 256-bit saved less than 1% of the client time of a query.
+        //
         // Marking this as noinline so the JIT doesn't try and inline this and end up not inlining some of the calls it makes.
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static uint UpdateVectorized(uint crc, ReadOnlySpan<byte> source)
