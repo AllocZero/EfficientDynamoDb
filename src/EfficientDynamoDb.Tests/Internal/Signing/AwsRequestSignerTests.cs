@@ -39,6 +39,30 @@ namespace EfficientDynamoDb.Tests.Internal.Signing
         }
 
         [Test]
+        public void Sign_AnyLength_ShouldMatchReferenceImplementation([Values] bool withDefaultHeaders)
+        {
+            using var client = new HttpClient();
+            var extraHeaders = Array.Empty<(string, string)>();
+            if (withDefaultHeaders)
+            {
+                client.DefaultRequestHeaders.Add("x-custom", "Zürich €");
+                extraHeaders = new[] {("x-custom", "Zürich €")};
+            }
+
+            // Covers texts that fit into the initial buffer, fill it exactly and require it to grow
+            for (var length = 1; length <= 700; length++)
+            {
+                var value = new string('a', length);
+
+                using var longToken = Sign(new AwsCredentials("access", "secret", value), Timestamp, client: client);
+                AssertSigned(longToken, "access", "secret", value, "us-east-1", "20261221T235959Z", extraHeaders);
+
+                using var longAccessKey = Sign(new AwsCredentials(value, "secret"), Timestamp, client: client);
+                AssertSigned(longAccessKey, value, "secret", null, "us-east-1", "20261221T235959Z", extraHeaders);
+            }
+        }
+
+        [Test]
         public void Sign_WithDefaultRequestHeaders_ShouldSignThem()
         {
             using var client = new HttpClient();

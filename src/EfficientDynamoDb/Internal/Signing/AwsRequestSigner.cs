@@ -27,13 +27,13 @@ namespace EfficientDynamoDb.Internal.Signing
             AddConditionalHeaders(request, in metadata);
 
             
-            // By default there are no default headers and 36 chars are enough for 3 main headers: host;x-amz-date;x-amz-security-token
+            // By default there are no default headers and 36 bytes are enough for 3 main headers: host;x-amz-date;x-amz-security-token
             // Names of the default headers can have any length, so array from the pool is taken when they don't fit
-            var signedHeadersBuilder = new NoAllocStringBuilder(metadata.HasDefaultRequestHeaders ? stackalloc char[96] : stackalloc char[36], true);
+            var signedHeadersBuilder = new NoAllocUtf8Builder(metadata.HasDefaultRequestHeaders ? stackalloc byte[96] : stackalloc byte[36], true);
             
-            // We don't know exact buffer size, but general tests show amount of chars used less than 200 and 256 bytes should be enough
+            // We don't know exact buffer size, but without a session token the longest text is around 250 bytes, so the initial buffer should be enough
             // In worst case scenario array from the pool is taken
-            var builder = new NoAllocStringBuilder(stackalloc char[NoAllocStringBuilder.MaxStackAllocSize], true);
+            var builder = new NoAllocUtf8Builder(stackalloc byte[NoAllocUtf8Builder.MaxStackAllocSize], true);
             try
             {
                 CanonicalRequestBuilder.Build(request, in contentHash, in metadata, ref builder, ref signedHeadersBuilder);

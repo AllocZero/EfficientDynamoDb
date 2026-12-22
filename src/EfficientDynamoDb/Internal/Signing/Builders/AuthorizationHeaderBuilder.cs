@@ -1,9 +1,6 @@
 using System;
-using System.Buffers;
 using System.Security.Cryptography;
-using System.Text;
 using EfficientDynamoDb.Configs;
-using EfficientDynamoDb.Internal.Constants;
 using EfficientDynamoDb.Internal.Core;
 using EfficientDynamoDb.Internal.Extensions;
 using EfficientDynamoDb.Internal.Signing.Constants;
@@ -13,9 +10,7 @@ namespace EfficientDynamoDb.Internal.Signing.Builders
 {
     internal static class AuthorizationHeaderBuilder
     {
-        private const int MaxStackAllocSize = 256;
-
-        public static string Build(ref NoAllocStringBuilder builder, ref NoAllocStringBuilder signedHeadersBuilder, in SigningMetadata metadata,
+        public static string Build(ref NoAllocUtf8Builder builder, ref NoAllocUtf8Builder signedHeadersBuilder, in SigningMetadata metadata,
             SigningKeyCache signingKeyCache)
         {
             // The following pseudocode shows the construction of the Authorization header value.
@@ -35,57 +30,29 @@ namespace EfficientDynamoDb.Internal.Signing.Builders
             // string to sign as inputs to the keyed hash function. After you calculate the
             // signature, convert the binary value to a hexadecimal representation.
             Span<byte> signature = stackalloc byte[HMACSHA256.HashSizeInBytes];
-            ComputeSignature(signingKeyCache.GetOrDerive(in metadata), builder.GetBuffer(), signature);
-
+            HMACSHA256.HashData(signingKeyCache.GetOrDerive(in metadata), builder.GetBuffer(), signature);
             builder.Clear();
+
             builder.Append(SigningConstants.Aws4AlgorithmTag);
-            builder.Append(" Credential=");
+            builder.Append(" Credential="u8);
             builder.Append(metadata.Credentials.AccessKey);
             builder.Append('/');
 
             // Credential Scope
             builder.AppendCredentialScope(metadata);
 
-            builder.Append(", SignedHeaders=");
+            builder.Append(", SignedHeaders="u8);
             builder.Append(signedHeadersBuilder.GetBuffer());
-            builder.Append(", Signature=");
+            builder.Append(", Signature="u8);
 
-            foreach (var item in signature)
-            {
-                builder.Append(HexAlphabet.Lowercase[item >> 4]);
-                builder.Append(HexAlphabet.Lowercase[item & 0xF]);
-            }
+            builder.AppendLowercaseHex(signature);
 
             // The header is added without validation, so characters that would break out of the header value have to be rejected here.
             // The value is not included in the message because it contains credentials.
-            if (builder.GetBuffer().IndexOfAny('\r', '\n', '\0') >= 0)
+            if (builder.GetBuffer().IndexOfAny((byte) '\r', (byte) '\n', (byte) '\0') >= 0)
                 throw new FormatException("AWS access key and region can't contain new-line or NUL characters.");
 
             return builder.ToString();
-        }
-
-        private static void ComputeSignature(ReadOnlySpan<byte> signingKey, ReadOnlySpan<char> stringToSign, Span<byte> signature)
-        {
-            var utf8Length = Encoding.UTF8.GetByteCount(stringToSign);
-            byte[]? rentedBuffer = null;
-
-            var source = utf8Length <= MaxStackAllocSize
-                ? stackalloc byte[utf8Length]
-                : rentedBuffer = ArrayPool<byte>.Shared.Rent(utf8Length);
-
-            try
-            {
-                var sourceDataSize = Encoding.UTF8.GetBytes(stringToSign, source);
-                HMACSHA256.HashData(signingKey, source.Slice(0, sourceDataSize), signature);
-            }
-            finally
-            {
-                if (rentedBuffer != null)
-                {
-                    rentedBuffer.AsSpan(0, utf8Length).Clear();
-                    ArrayPool<byte>.Shared.Return(rentedBuffer);
-                }
-            }
         }
     }
 }
