@@ -9,14 +9,40 @@ on:
       - 'effddb-v*'
     paths:
       - 'src/**'
+      - '.github/workflows/build.yml'
+  # No path filter: the required "Library CI" check must report on every pull request.
+  # The changes job skips the tests when a pull request doesn't touch the library.
   pull_request:
     branches:
       - main
-    paths:
-      - 'src/**'
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PATHS: '^(src/|EfficientDynamoDb\.sln$|\.github/workflows/build\.yml$)'
+        shell: bash
+        run: |
+          # Only pull requests need filtering: pushes are filtered by the trigger's paths and manual runs always build.
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -qE "$PATHS" <<< "$files"; then run=true; else run=false; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   unit-tests:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v3
@@ -36,6 +62,8 @@ jobs:
       run: dotnet test --no-restore --no-build --configuration Release src/EfficientDynamoDb.Tests/EfficientDynamoDb.Tests.csproj
 
   integration-tests:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v3
@@ -62,6 +90,23 @@ jobs:
     - name: Stop Docker Compose services
       if: always()
       run: docker compose -f src/EfficientDynamoDb.IntegrationTests/docker-compose.yml down
+
+  # The check that branch protection requires. Skipped jobs count as passed.
+  ci:
+    name: Library CI
+    if: always()
+    needs: [changes, unit-tests, integration-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check job results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        shell: bash
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ] && [ "$result" != skipped ]; then exit 1; fi
+          done
 
   publish:
     runs-on: ubuntu-latest
