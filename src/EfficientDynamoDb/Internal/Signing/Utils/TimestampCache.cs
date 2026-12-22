@@ -19,7 +19,7 @@ namespace EfficientDynamoDb.Internal.Signing.Utils
             var second = timestamp.Ticks / TimeSpan.TicksPerSecond;
 
             var entry = _entry;
-            if (entry != null && entry.Second == second)
+            if (entry is not null && entry.Second == second)
                 return entry.Text;
 
             entry = new Entry(second, timestamp.ToIso8601BasicDateTime());
@@ -27,17 +27,6 @@ namespace EfficientDynamoDb.Internal.Signing.Utils
             return entry.Text;
         }
 
-        private sealed class Entry
-        {
-            public long Second { get; }
-
-            public string Text { get; }
-
-            public Entry(long second, string text)
-            {
-                Second = second;
-                Text = text;
-            }
-        }
+        private sealed record Entry(long Second, string Text);
     }
 }
