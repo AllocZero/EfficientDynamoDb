@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using EfficientDynamoDb.Converters;
 using EfficientDynamoDb.Exceptions;
+using EfficientDynamoDb.Internal.Constants;
 using EfficientDynamoDb.Internal.Extensions;
 using EfficientDynamoDb.Internal.Metadata;
 using EfficientDynamoDb.Internal.Operations.Shared;
@@ -15,7 +16,7 @@ namespace EfficientDynamoDb.Internal.Operations.BatchWriteItem
     internal sealed class BatchWriteItemHighLevelHttpContent : BatchItemHttpContent
     {
         private const int OperationsLimit = 25;
-        
+
         private readonly BuilderNode _node;
         private readonly string? _tableNamePrefix;
         private readonly DynamoDbContext _context;
@@ -26,14 +27,14 @@ namespace EfficientDynamoDb.Internal.Operations.BatchWriteItem
             _tableNamePrefix = tableNamePrefix;
             _context = context;
         }
-        
+
         protected override async ValueTask WriteDataAsync(DdbWriter ddbWriter)
         {
             ddbWriter.JsonWriter.WriteStartObject();
 
             var currentNode = _node;
             var writeState = 0;
-            
+
             while (currentNode != null)
             {
                 if (currentNode.Type == BuilderNodeType.BatchItems)
@@ -49,7 +50,7 @@ namespace EfficientDynamoDb.Internal.Operations.BatchWriteItem
 
         private async ValueTask WriteRequestItemsAsync(DdbWriter ddbWriter, BatchItemsNode<IBatchWriteBuilder> node)
         {
-            ddbWriter.JsonWriter.WritePropertyName("RequestItems");
+            ddbWriter.JsonWriter.WritePropertyName(DdbEncodedNames.RequestItems);
             ddbWriter.JsonWriter.WriteStartObject();
 
             var operationsCount = 0;
@@ -57,17 +58,26 @@ namespace EfficientDynamoDb.Internal.Operations.BatchWriteItem
 
             try
             {
+                string? firstTable = null;
+                var needsSort = false;
+
                 foreach (var item in node.Value)
                 {
                     if (operationsCount == OperationsLimit)
                         throw new DdbException($"Batch write item request can't contain more than {OperationsLimit} operations.");
 
                     var classInfo = _context.Config.Metadata.GetOrAddClassInfo(item.GetEntityType());
+                    var tableName = item.TableName ?? classInfo.TableName;
+                    if (operationsCount == 0)
+                        firstTable = tableName;
+                    else if (!needsSort && !string.Equals(firstTable, tableName, StringComparison.Ordinal))
+                        needsSort = true;
+
                     sortedBuilders[operationsCount++] = (classInfo, item);
                 }
 
                 if (operationsCount != 0)
-                    await WriteOperationsAsync(ddbWriter, sortedBuilders, operationsCount).ConfigureAwait(false);
+                    await WriteOperationsAsync(ddbWriter, sortedBuilders, operationsCount, needsSort).ConfigureAwait(false);
             }
             finally
             {
@@ -78,11 +88,12 @@ namespace EfficientDynamoDb.Internal.Operations.BatchWriteItem
             ddbWriter.JsonWriter.WriteEndObject();
         }
 
-        private async ValueTask WriteOperationsAsync(DdbWriter ddbWriter, (DdbClassInfo ClassInfo, IBatchWriteBuilder Builder)[] sortedBuilders, int operationsCount)
+        private async ValueTask WriteOperationsAsync(DdbWriter ddbWriter, (DdbClassInfo ClassInfo, IBatchWriteBuilder Builder)[] sortedBuilders, int operationsCount, bool needsSort)
         {
             var writer = ddbWriter.JsonWriter;
-            
-            Array.Sort(sortedBuilders, 0, operationsCount, BatchWriteNodeComparer.Instance);
+
+            if (needsSort)
+                sortedBuilders.AsSpan(0, operationsCount).Sort(default(BatchWriteNodeComparer));
 
             string? currentTable = null;
             for (var i = 0; i < operationsCount; i++)
@@ -105,11 +116,11 @@ namespace EfficientDynamoDb.Internal.Operations.BatchWriteItem
                     case BuilderNodeType.Item:
                     {
                         writer.WriteStartObject();
-                        writer.WritePropertyName("PutRequest");
+                        writer.WritePropertyName(DdbEncodedNames.PutRequest);
                         writer.WriteStartObject();
 
-                        writer.WritePropertyName("Item");
-                        
+                        writer.WritePropertyName(DdbEncodedNames.Item);
+
                         await ddbWriter.WriteEntityAsync(classInfo, ((BatchPutItemBuilder) builder).Entity).ConfigureAwait(false);
 
                         writer.WriteEndObject();
@@ -120,11 +131,11 @@ namespace EfficientDynamoDb.Internal.Operations.BatchWriteItem
                     case BuilderNodeType.PrimaryKey:
                     {
                         writer.WriteStartObject();
-                        writer.WritePropertyName("DeleteRequest");
+                        writer.WritePropertyName(DdbEncodedNames.DeleteRequest);
                         writer.WriteStartObject();
 
                         var writeState = 0;
-                        ((BatchDeleteItemBuilder)builder).GetPrimaryKeyNode().Write(in ddbWriter, classInfo, ref writeState);
+                        ((BatchDeleteItemBuilder) builder).GetPrimaryKeyNode().Write(in ddbWriter, classInfo, ref writeState);
 
                         writer.WriteEndObject();
                         writer.WriteEndObject();
@@ -133,14 +144,12 @@ namespace EfficientDynamoDb.Internal.Operations.BatchWriteItem
                     }
                 }
             }
-            
+
             writer.WriteEndArray();
         }
 
-        private sealed class BatchWriteNodeComparer : IComparer<(DdbClassInfo ClassInfo, IBatchWriteBuilder Builder)>
+        private readonly struct BatchWriteNodeComparer : IComparer<(DdbClassInfo ClassInfo, IBatchWriteBuilder Builder)>
         {
-            public static readonly BatchWriteNodeComparer Instance = new BatchWriteNodeComparer();
-
             public int Compare((DdbClassInfo ClassInfo, IBatchWriteBuilder Builder) x, (DdbClassInfo ClassInfo, IBatchWriteBuilder Builder) y) =>
                 string.Compare(x.Builder.TableName ?? x.ClassInfo.TableName, y.Builder.TableName ?? y.ClassInfo.TableName, StringComparison.Ordinal);
         }
