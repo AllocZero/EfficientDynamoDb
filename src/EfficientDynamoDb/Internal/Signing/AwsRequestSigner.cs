@@ -1,6 +1,7 @@
 using System;
 using System.Net.Http;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using EfficientDynamoDb.Configs;
 using EfficientDynamoDb.Internal.Constants;
 using EfficientDynamoDb.Internal.Core;
@@ -14,7 +15,7 @@ namespace EfficientDynamoDb.Internal.Signing
     {
         private const string InvalidRequestErrorMessage = "Request URI is invalid. It must either be an absolute URI or base address must be set";
 
-        public static void Sign(HttpRequestMessage request, RecyclableMemoryStream content, in SigningMetadata metadata)
+        public static void Sign(HttpRequestMessage request, RecyclableMemoryStream content, in SigningMetadata metadata, SigningKeyCache signingKeyCache)
         {
             ValidateInput(request, metadata.ServiceName);
             UpdateRequestUri(metadata.BaseAddress, request);
@@ -26,19 +27,19 @@ namespace EfficientDynamoDb.Internal.Signing
             AddConditionalHeaders(request, in metadata);
 
             
-            // By default there are no default headers and 36 chars are enough for 3 main headers: host;x-amz-date;x-amz-security-token
+            // By default there are no default headers and 36 bytes are enough for 3 main headers: host;x-amz-date;x-amz-security-token
             // Names of the default headers can have any length, so array from the pool is taken when they don't fit
-            var signedHeadersBuilder = new NoAllocStringBuilder(metadata.HasDefaultRequestHeaders ? stackalloc char[96] : stackalloc char[36], true);
+            var signedHeadersBuilder = new NoAllocUtf8Builder(metadata.HasDefaultRequestHeaders ? stackalloc byte[96] : stackalloc byte[36], true);
             
-            // We don't know exact buffer size, but general tests show amount of chars used less than 200 and 256 bytes should be enough
+            // We don't know exact buffer size, but without a session token the longest text is around 250 bytes, so the initial buffer should be enough
             // In worst case scenario array from the pool is taken
-            var builder = new NoAllocStringBuilder(stackalloc char[NoAllocStringBuilder.MaxStackAllocSize], true);
+            var builder = new NoAllocUtf8Builder(stackalloc byte[NoAllocUtf8Builder.MaxStackAllocSize], true);
             try
             {
                 CanonicalRequestBuilder.Build(request, in contentHash, in metadata, ref builder, ref signedHeadersBuilder);
                 StringToSignBuilder.Build(ref builder, in metadata);
                 var authorizationHeader = AuthorizationHeaderBuilder.
-                    Build(ref builder, ref signedHeadersBuilder, in metadata);
+                    Build(ref builder, ref signedHeadersBuilder, in metadata, signingKeyCache);
                 
                 request.Headers.TryAddWithoutValidation(HeaderKeys.AuthorizationHeader, authorizationHeader);
             }
@@ -56,7 +57,7 @@ namespace EfficientDynamoDb.Internal.Signing
 
             var data = sequence.IsSingleSegment ? sequence.First : stream.GetBuffer();
 
-            CryptoService.ComputeSha256Hash(data.Span.Slice(0, (int)sequence.Length), hash, out _);
+            SHA256.HashData(data.Span.Slice(0, (int)sequence.Length), hash);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -64,8 +65,10 @@ namespace EfficientDynamoDb.Internal.Signing
         {
             if (metadata.Credentials.UseToken)
                 request.Headers.Add(HeaderKeys.XAmzSecurityTokenHeader, metadata.Credentials.Token);
+            // Skipping validation is only safe because the value comes from Uri.Host, which is already parsed and can't contain new lines.
+            // Any other source, e.g. a raw string, has to be validated.
             if (!request.Headers.Contains(HeaderKeys.HostHeader))
-                request.Headers.Add(HeaderKeys.HostHeader, request.RequestUri!.Host);
+                request.Headers.TryAddWithoutValidation(HeaderKeys.HostHeader, request.RequestUri!.Host);
             // if (RegionEndpoint.ServiceName == ServiceNames.S3)
                 // request.Headers.Add(HeaderKeys.XAmzContentSha256Header, contentHash);
         }

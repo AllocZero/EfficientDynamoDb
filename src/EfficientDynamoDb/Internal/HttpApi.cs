@@ -7,8 +7,11 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using EfficientDynamoDb.Exceptions;
+using EfficientDynamoDb.Internal.Constants;
 using EfficientDynamoDb.Internal.JsonConverters;
 using EfficientDynamoDb.Internal.Signing;
+using EfficientDynamoDb.Internal.Signing.Crypto;
+using EfficientDynamoDb.Internal.Signing.Utils;
 using Microsoft.IO;
 
 namespace EfficientDynamoDb.Internal
@@ -22,13 +25,16 @@ namespace EfficientDynamoDb.Internal
         
         private readonly DynamoDbContextConfig _config;
         private readonly string _serviceName;
-        private readonly string _requestUri;
+        private readonly Uri _requestUri;
+        private readonly SigningKeyCache _signingKeyCache = new();
+        private readonly TimestampCache _timestampCache = new();
 
         public HttpApi(DynamoDbContextConfig config, string serviceName)
         {
             _config = config;
             _serviceName = serviceName;
-            _requestUri = config.RegionEndpoint.BuildRequestUri(serviceName);
+            // Request URI can be relative when HttpClient has a base address
+            _requestUri = new Uri(config.RegionEndpoint.BuildRequestUri(serviceName), UriKind.RelativeOrAbsolute);
         }
 
         public async ValueTask<HttpResponseMessage> SendAsync(HttpContent httpContent, CancellationToken cancellationToken = default)
@@ -57,7 +63,8 @@ namespace EfficientDynamoDb.Internal
                 {
                     using var request = new HttpRequestMessage(HttpMethod.Post, _requestUri);
                     request.Content = httpContent;
-                    request.Headers.AcceptEncoding.Add(new("gzip"));
+                    // Validation is redundant for a constant value
+                    request.Headers.TryAddWithoutValidation(HeaderKeys.AcceptEncodingHeader, "gzip");
 
                     try
                     {
@@ -65,9 +72,9 @@ namespace EfficientDynamoDb.Internal
                         var stream = await httpContent.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
                         var credentials = await _config.CredentialsProvider.GetCredentialsAsync(cancellationToken).ConfigureAwait(false);
                             
-                        var metadata = new SigningMetadata(_config.RegionEndpoint, credentials, DateTime.UtcNow, httpClient.DefaultRequestHeaders,
-                            httpClient.BaseAddress, _serviceName);
-                        AwsRequestSigner.Sign(request, (RecyclableMemoryStream) stream, in metadata);
+                        var metadata = new SigningMetadata(_config.RegionEndpoint, credentials, _timestampCache.GetOrFormat(DateTime.UtcNow),
+                            httpClient.DefaultRequestHeaders, httpClient.BaseAddress, _serviceName);
+                        AwsRequestSigner.Sign(request, (RecyclableMemoryStream) stream, in metadata, _signingKeyCache);
 
                         var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
 

@@ -8,6 +8,7 @@ using EfficientDynamoDb.Configs;
 using EfficientDynamoDb.Internal.Constants;
 using EfficientDynamoDb.Internal.Operations.GetItem;
 using EfficientDynamoDb.Internal.Signing;
+using EfficientDynamoDb.Internal.Signing.Crypto;
 using EfficientDynamoDb.Operations.GetItem;
 using EfficientDynamoDb.Operations.Shared;
 using Microsoft.IO;
@@ -21,6 +22,7 @@ namespace Benchmarks
         private HttpRequestMessage _httpRequest;
         private RecyclableMemoryStream _contentStream;
         private readonly HttpClient _httpClient = new HttpClient();
+        private readonly SigningKeyCache _signingKeyCache = new SigningKeyCache();
         
         [GlobalSetup]
         public async Task SetupAsync()
@@ -53,7 +55,7 @@ namespace Benchmarks
             
             var meta = new SigningMetadata(RegionEndpoint.USEast1, new AwsCredentials("accessKey", "secretKey"), DateTime.UtcNow, 
                 _httpClient.DefaultRequestHeaders, null, ServiceNames.DynamoDb);
-            AwsRequestSigner.Sign(_httpRequest, _contentStream, meta);
+            AwsRequestSigner.Sign(_httpRequest, _contentStream, meta, _signingKeyCache);
 
             return _httpRequest;
         }

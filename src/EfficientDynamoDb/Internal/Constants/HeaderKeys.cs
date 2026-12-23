@@ -23,6 +23,7 @@ namespace EfficientDynamoDb.Internal.Constants
         public const string RangeHeader = "Range";
         public const string ExpectHeader = "Expect";
         public const string AcceptHeader = "Accept";
+        public const string AcceptEncodingHeader = "Accept-Encoding";
         public const string ConnectionHeader = "Connection";
         public const string StatusHeader = "Status";
         public const string XHttpMethodOverrideHeader = "X-HTTP-Method-Override";
