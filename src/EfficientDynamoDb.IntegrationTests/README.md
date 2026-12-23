@@ -14,7 +14,7 @@ The integration tests are designed to:
 
 ## Quick Start
 
-With the .NET 8.0 SDK installed, run:
+With the .NET 10.0 SDK and .NET 8.0 runtime installed, run:
 ```bash
 dotnet test
 ```

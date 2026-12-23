@@ -25,7 +25,7 @@ namespace EfficientDynamoDb.Internal.Signing.Builders
         /// <returns>
         /// The first value is the canonical request, the second value is the signed headers.
         /// </returns>
-        public static void Build(HttpRequestMessage request, in Span<byte> contentHash, in SigningMetadata metadata, ref NoAllocStringBuilder builder, ref NoAllocStringBuilder signedHeadersBuilder)
+        public static void Build(HttpRequestMessage request, in Span<byte> contentHash, in SigningMetadata metadata, ref NoAllocUtf8Builder builder, ref NoAllocUtf8Builder signedHeadersBuilder)
         {
             // var builder = new StringBuilder();
 
@@ -118,39 +118,34 @@ namespace EfficientDynamoDb.Internal.Signing.Builders
             // in the body of the HTTP or HTTPS request.
             //
             // If the payload is empty, use an empty string as the input to the hash function.
-            foreach (var item in contentHash)
-            {
-                builder.Append(HexAlphabet.Lowercase[item >> 4]);
-                builder.Append(HexAlphabet.Lowercase[item & 0xF]);
-            }
+            builder.AppendLowercaseHex(contentHash);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void AppendStaticSortedHeaders(ref NoAllocStringBuilder builder, ref NoAllocStringBuilder signedHeadersBuilder, HttpRequestMessage request, in SigningMetadata metadata)
+        private static void AppendStaticSortedHeaders(ref NoAllocUtf8Builder builder, ref NoAllocUtf8Builder signedHeadersBuilder, HttpRequestMessage request, in SigningMetadata metadata)
         {
-            builder.Append("host:");
-            builder.Append(request.Headers.GetValues("host").First());
+            builder.Append("host:"u8);
+            // Headers.Host getter parses and validates values that were added without validation
+            builder.Append(request.Headers.NonValidated[HeaderKeys.HostHeader].ToString());
             builder.Append('\n');
-            builder.Append("x-amz-date:");
-            builder.Append(request.Headers.GetValues("x-amz-date").First());
+            builder.Append("x-amz-date:"u8);
+            builder.Append(metadata.TimestampIso8601BasicDateTimeString);
             builder.Append('\n');
 
-            signedHeadersBuilder.Append("host;x-amz-date");
+            signedHeadersBuilder.Append("host;x-amz-date"u8);
 
             if (!metadata.Credentials.UseToken || metadata.Credentials.Token == null)
                 return;
             
-            builder.Append(HeaderKeys.XAmzSecurityTokenHeader);
-            builder.Append(':');
+            builder.Append("x-amz-security-token:"u8);
             builder.Append(metadata.Credentials.Token);
             builder.Append('\n');
 
-            signedHeadersBuilder.Append(';');
-            signedHeadersBuilder.Append(HeaderKeys.XAmzSecurityTokenHeader);
+            signedHeadersBuilder.Append(";x-amz-security-token"u8);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void AppendCanonicalResourcePath(ref NoAllocStringBuilder builder, string serviceName, Uri requestUri)
+        private static void AppendCanonicalResourcePath(ref NoAllocUtf8Builder builder, string serviceName, Uri requestUri)
         {
             var path = serviceName == ServiceNames.S3
                 ? requestUri.LocalPath
@@ -162,7 +157,7 @@ namespace EfficientDynamoDb.Internal.Signing.Builders
             builder.Append('\n');
         }
 
-        private static void AppendSortedQueryString(ref NoAllocStringBuilder builder, string query)
+        private static void AppendSortedQueryString(ref NoAllocUtf8Builder builder, string query)
         {
             if (!string.IsNullOrEmpty(query))
             {
@@ -198,7 +193,7 @@ namespace EfficientDynamoDb.Internal.Signing.Builders
             builder.Append('\n');
         }
 
-        private static void AppendSortedHeadersFromRequest(ref NoAllocStringBuilder builder, ref NoAllocStringBuilder signedHeadersBuilder, HttpRequestHeaders headers, HttpRequestHeaders defaultHeaders)
+        private static void AppendSortedHeadersFromRequest(ref NoAllocUtf8Builder builder, ref NoAllocUtf8Builder signedHeadersBuilder, HttpRequestHeaders headers, HttpRequestHeaders defaultHeaders)
         {
             var sortedHeaders = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
 

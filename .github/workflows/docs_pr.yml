@@ -1,14 +1,34 @@
 name: Documentation PR
 
 on:
+  # No path filter: the required "Documentation CI" check must report on every pull request.
+  # The changes job skips the build when a pull request doesn't touch the website.
   pull_request:
     branches:
       - main
-    paths:
-      - 'website/**'
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      run: ${{ steps.filter.outputs.run }}
+    steps:
+      - id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PATHS: '^(website/|\.github/workflows/docs_pr\.yml$)'
+        shell: bash
+        run: |
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -qE "$PATHS" <<< "$files"; then run=true; else run=false; fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
   checks:
+    needs: changes
+    if: needs.changes.outputs.run == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,3 +59,20 @@ jobs:
           pnpm install
           fi
           pnpm run build
+
+  # The check that branch protection requires. Skipped jobs count as passed.
+  ci:
+    name: Documentation CI
+    if: always()
+    needs: [changes, checks]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check job results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        shell: bash
+        run: |
+          echo "Job results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ] && [ "$result" != skipped ]; then exit 1; fi
+          done
