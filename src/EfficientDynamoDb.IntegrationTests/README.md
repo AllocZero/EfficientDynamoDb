@@ -21,6 +21,8 @@ dotnet test
 
 Each `DynamoDbContext` created by `TestHelper.CreateContext()` gets its own in-memory DynamoDB with an empty `ddb_test` table, so data isn't shared between test fixtures.
 
+CI runs the tests against both LocalDynamoDB and the in-memory DynamoDB.
+
 ## Prerequisites for Other Backends
 
 ### For LocalDynamoDB Testing
