@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using EfficientDynamoDb.Exceptions;
 using EfficientDynamoDb.Internal.Constants;
 using EfficientDynamoDb.Internal.JsonConverters;
+using EfficientDynamoDb.Internal.Operations.Shared;
 using EfficientDynamoDb.Internal.Signing;
 using EfficientDynamoDb.Internal.Signing.Crypto;
 using EfficientDynamoDb.Internal.Signing.Utils;
@@ -69,12 +70,20 @@ namespace EfficientDynamoDb.Internal
                     try
                     {
                         var httpClient = _config.HttpClientFactory.CreateHttpClient();
-                        var stream = await httpContent.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
                         var credentials = await _config.CredentialsProvider.GetCredentialsAsync(cancellationToken).ConfigureAwait(false);
-                            
                         var metadata = new SigningMetadata(_config.RegionEndpoint, credentials, _timestampCache.GetOrFormat(DateTime.UtcNow),
                             httpClient.DefaultRequestHeaders, httpClient.BaseAddress, _serviceName);
-                        AwsRequestSigner.Sign(request, (RecyclableMemoryStream) stream, in metadata, _signingKeyCache);
+
+                        if (httpContent is DynamoDbHttpContent ddbContent && GlobalDynamoDbConfig.UseMemoryStreamPooling)
+                        {
+                            var contentMemory = await ddbContent.GetSerializedContentAsync().ConfigureAwait(false);
+                            AwsRequestSigner.Sign(request, contentMemory.Span, in metadata, _signingKeyCache);
+                        }
+                        else
+                        {
+                            var stream = await httpContent.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                            AwsRequestSigner.Sign(request, (RecyclableMemoryStream) stream, in metadata, _signingKeyCache);
+                        }
 
                         var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
 

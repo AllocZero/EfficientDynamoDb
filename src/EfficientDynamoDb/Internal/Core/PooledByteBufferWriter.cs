@@ -17,7 +17,7 @@ namespace EfficientDynamoDb.Internal.Core
     {
         private const int DefaultBufferSize = 16 * 1024;
 
-        private readonly Stream? _stream;
+        private Stream? _stream;
         private const float FlushThreshold = .9f;
         
         private byte[]? _rentedBuffer;
@@ -25,6 +25,15 @@ namespace EfficientDynamoDb.Internal.Core
         private int _flushThreshold;
 
         private const int MinimumBufferSize = 256;
+
+        internal PooledByteBufferWriter(bool rentImmediately)
+        {
+            if (rentImmediately)
+            {
+                _rentedBuffer = ArrayPool<byte>.Shared.Rent(DefaultBufferSize);
+                _flushThreshold = CalculateFlushThreshold();
+            }
+        }
 
         public PooledByteBufferWriter()
         {
@@ -45,6 +54,30 @@ namespace EfficientDynamoDb.Internal.Core
             _rentedBuffer = ArrayPool<byte>.Shared.Rent(initialCapacity);
             _index = 0;
             _flushThreshold = CalculateFlushThreshold();
+        }
+
+        internal void Bind(Stream? stream)
+        {
+            _stream = stream;
+            _rentedBuffer = ArrayPool<byte>.Shared.Rent(DefaultBufferSize);
+            _index = 0;
+            _flushThreshold = CalculateFlushThreshold();
+        }
+
+        internal (byte[] Buffer, int Length) DetachBuffer()
+        {
+            var buffer = _rentedBuffer!;
+            var length = _index;
+            _rentedBuffer = null;
+            _index = 0;
+            _stream = null;
+            return (buffer, length);
+        }
+
+        internal void Unbind()
+        {
+            _stream = null;
+            Dispose();
         }
         
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
