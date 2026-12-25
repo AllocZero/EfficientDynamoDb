@@ -1,32 +1,44 @@
 # EfficientDynamoDb Integration Tests
 
-This project contains integration tests for the EfficientDynamoDb library that can run against both LocalDynamoDB and production DynamoDB.
+This project contains integration tests for the EfficientDynamoDb library that run against an in-memory DynamoDB by default, and can also run against LocalDynamoDB and production DynamoDB.
 
 ## Overview
 
 The integration tests are designed to:
 - Test the high-level API of EfficientDynamoDb
-- Work with both LocalDynamoDB and production DynamoDB
+- Run in-process with no setup, using [InMemoryAws](https://github.com/justeattakeaway/InMemoryAws)
+- Work with LocalDynamoDB and production DynamoDB too
 - Keep credentials secure (no hardcoded secrets)
 - Provide comprehensive coverage of GetItem operations
 - Use proper test entity prefixes to avoid conflicts
 
-## Prerequisites
+## Quick Start
+
+With the .NET 10.0 SDK and .NET 8.0 runtime installed, run:
+```bash
+dotnet test
+```
+
+Each `DynamoDbContext` created by `TestHelper.CreateContext()` gets its own in-memory DynamoDB with an empty `ddb_test` table, so data isn't shared between test fixtures.
+
+CI runs the tests against both LocalDynamoDB and the in-memory DynamoDB.
+
+## Prerequisites for Other Backends
 
 ### For LocalDynamoDB Testing
 1. Docker and Docker Compose installed.
-2. .NET 10.0 SDK and .NET 8.0 runtime
 
 ### For Production DynamoDB Testing
 1. AWS account with DynamoDB access
 2. Valid AWS credentials
 3. Appropriate IAM permissions for DynamoDB operations
+4. A `ddb_test` table with string keys `pk` (partition) and `sk` (sort)
 
-## Quick Start with Docker Compose
+## Running Against LocalDynamoDB
 
 ### 1. Start LocalDynamoDB
 
-The easiest way to run integration tests is using the provided Docker Compose setup:
+Use the provided Docker Compose setup, which also creates the test table:
 
 1. Start local-dynamodb:
 ```bash
@@ -49,7 +61,7 @@ dotnet test
 
 ## Environment Variables
 
-All integration test environment variables are prefixed with `EFFDDB_TEST_` to avoid collisions.
+All integration test environment variables are prefixed with `EFFDDB_TEST_` to avoid collisions. When none of them are set, the tests run in-memory.
 
 ### Local DynamoDB
 
@@ -62,7 +74,7 @@ Used when `EFFDDB_TEST_DYNAMODB_ENDPOINT` is set:
 
 ### Production DynamoDB
 
-Used when `EFFDDB_TEST_DYNAMODB_ENDPOINT` is not set:
+Used when the access key variables are set and `EFFDDB_TEST_DYNAMODB_ENDPOINT` is not:
 
 | Variable | Description | Required | Default |
 |----------|-------------|----------|---------|
