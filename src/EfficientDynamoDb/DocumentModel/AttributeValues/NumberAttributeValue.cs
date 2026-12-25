@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using EfficientDynamoDb.Internal.Constants;
 
 namespace EfficientDynamoDb.DocumentModel
 {
@@ -40,7 +41,7 @@ namespace EfficientDynamoDb.DocumentModel
         public void Write(Utf8JsonWriter writer)
         {
             writer.WriteStartObject();
-            writer.WriteString(DdbTypeNames.Number, _value);
+            writer.WriteString(DdbEncodedNames.Number, _value);
             writer.WriteEndObject();
         }
         

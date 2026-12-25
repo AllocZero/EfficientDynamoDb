@@ -41,7 +41,7 @@ namespace EfficientDynamoDb.Internal.Operations.UpdateItem
 
         private void WriteUpdateItem(in DdbWriter ddbWriter, ref int writeState)
         {
-            var visitor = new DdbExpressionVisitor(_context.Config.Metadata);
+            var visitor = DdbExpressionVisitor.Rent(_context.Config.Metadata);
             var builder = new NoAllocStringBuilder(stackalloc char[NoAllocStringBuilder.MaxStackAllocSize], true);
             try
             {
@@ -49,6 +49,7 @@ namespace EfficientDynamoDb.Internal.Operations.UpdateItem
             }
             finally
             {
+                DdbExpressionVisitor.Return(visitor);
                 builder.Dispose();
             }
         }

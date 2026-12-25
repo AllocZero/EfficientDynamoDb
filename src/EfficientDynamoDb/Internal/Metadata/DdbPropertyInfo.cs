@@ -1,5 +1,6 @@
 using System;
 using System.Reflection;
+using System.Text.Json;
 using EfficientDynamoDb.Attributes;
 using EfficientDynamoDb.Converters;
 using EfficientDynamoDb.DocumentModel;
@@ -9,6 +10,7 @@ namespace EfficientDynamoDb.Internal.Metadata
     internal abstract class DdbPropertyInfo
     {
         public string AttributeName { get; }
+        public JsonEncodedText EncodedAttributeName { get; }
         public DynamoDbAttributeType AttributeType { get; }
 
         public abstract DdbClassInfo RuntimeClassInfo { get; }
@@ -33,6 +35,7 @@ namespace EfficientDynamoDb.Internal.Metadata
         {
             PropertyInfo = propertyInfo;
             AttributeName = attributeName;
+            EncodedAttributeName = JsonEncodedText.Encode(attributeName);
             AttributeType = attributeType;
         }
 
@@ -91,7 +94,7 @@ namespace EfficientDynamoDb.Internal.Metadata
             if (value is null || !Converter.ShouldWrite(ref value))
                 return;
             
-            ddbWriter.JsonWriter.WritePropertyName(AttributeName);
+            ddbWriter.JsonWriter.WritePropertyName(EncodedAttributeName);
             Converter.Write(in ddbWriter, ref value);
         }
 

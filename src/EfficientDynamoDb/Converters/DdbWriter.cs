@@ -2,7 +2,7 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Threading.Tasks;
-using EfficientDynamoDb.DocumentModel;
+using EfficientDynamoDb.Internal.Constants;
 using EfficientDynamoDb.Internal.Core;
 
 namespace EfficientDynamoDb.Converters
@@ -27,7 +27,7 @@ namespace EfficientDynamoDb.Converters
         public void WriteDdbNull()
         {
             JsonWriter.WriteStartObject();
-            JsonWriter.WriteBoolean(DdbTypeNames.Null, true);
+            JsonWriter.WriteBoolean(DdbEncodedNames.Null, true);
             JsonWriter.WriteEndObject();
         }
         
@@ -35,7 +35,7 @@ namespace EfficientDynamoDb.Converters
         public void WriteDdbString(string value)
         {
             JsonWriter.WriteStartObject();
-            JsonWriter.WriteString(DdbTypeNames.String, value);
+            JsonWriter.WriteString(DdbEncodedNames.String, value);
             JsonWriter.WriteEndObject();
         }
         
@@ -43,7 +43,7 @@ namespace EfficientDynamoDb.Converters
         public void WriteDdbBool(bool value)
         {
             JsonWriter.WriteStartObject();
-            JsonWriter.WriteBoolean(DdbTypeNames.Bool, value);
+            JsonWriter.WriteBoolean(DdbEncodedNames.Bool, value);
             JsonWriter.WriteEndObject();
         }
         
@@ -51,7 +51,7 @@ namespace EfficientDynamoDb.Converters
         public void WriteDdbBinary(ReadOnlySpan<byte> value)
         {
             JsonWriter.WriteStartObject();
-            JsonWriter.WriteBase64String(DdbTypeNames.Binary, value);
+            JsonWriter.WriteBase64String(DdbEncodedNames.Binary, value);
             JsonWriter.WriteEndObject();
         }
     }

@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json;
 using EfficientDynamoDb.Converters;
 using EfficientDynamoDb.DocumentModel;
+using EfficientDynamoDb.Internal.Constants;
 using EfficientDynamoDb.Internal.Extensions;
 using EfficientDynamoDb.Internal.Metadata;
 using EfficientDynamoDb.Internal.Reader;
@@ -198,7 +199,7 @@ namespace EfficientDynamoDb.Internal.Converters
         {
             writer.JsonWriter.WriteStartObject();
             
-            writer.JsonWriter.WritePropertyName(DdbTypeNames.Map);
+            writer.JsonWriter.WritePropertyName(DdbEncodedNames.Map);
             
             writer.JsonWriter.WriteStartObject();
             foreach (var property in _metadata.GetOrAddClassInfo(typeof(T)).Properties)

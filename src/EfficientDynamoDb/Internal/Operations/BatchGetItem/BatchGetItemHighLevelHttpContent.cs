@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using EfficientDynamoDb.Converters;
 using EfficientDynamoDb.Exceptions;
 using EfficientDynamoDb.FluentCondition.Factories;
+using EfficientDynamoDb.Internal.Constants;
 using EfficientDynamoDb.Internal.Extensions;
 using EfficientDynamoDb.Internal.Metadata;
 using EfficientDynamoDb.Internal.Operations.Shared;
@@ -16,7 +17,7 @@ namespace EfficientDynamoDb.Internal.Operations.BatchGetItem
     internal sealed class BatchGetItemHighLevelHttpContent : BatchItemHttpContent
     {
         private const int OperationsLimit = 100;
-        
+
         private readonly BuilderNode _node;
         private readonly DynamoDbContext _context;
 
@@ -38,18 +39,18 @@ namespace EfficientDynamoDb.Internal.Operations.BatchGetItem
             {
                 if (currentNode.Type == BuilderNodeType.BatchItems)
                 {
-                    writer.WritePropertyName("RequestItems");
+                    writer.WritePropertyName(DdbEncodedNames.RequestItems);
                     writer.WriteStartObject();
-            
+
                     if (currentNode is BatchItemsNode<IBatchGetItemBuilder> rawItemsNode)
                     {
-                        await WriteItems(ddbWriter, rawItemsNode).ConfigureAwait(false);
+                        await WriteItemsAsync(ddbWriter, rawItemsNode).ConfigureAwait(false);
                     }
                     else
                     {
                         var tablesNode = (BatchItemsNode<IBatchGetTableBuilder>) currentNode;
 
-                        await WriteTables(ddbWriter, tablesNode).ConfigureAwait(false);
+                        await WriteTablesAsync(ddbWriter, tablesNode).ConfigureAwait(false);
                     }
 
                     writer.WriteEndObject();
@@ -58,41 +59,51 @@ namespace EfficientDynamoDb.Internal.Operations.BatchGetItem
                 {
                     currentNode.WriteValue(in ddbWriter, ref writeState);
                 }
-                
+
                 currentNode = currentNode.Next;
             }
-            
+
             writer.WriteEndObject();
         }
 
-        private async Task WriteItems(DdbWriter ddbWriter, BatchItemsNode<IBatchGetItemBuilder> itemsNode)
+        private async ValueTask WriteItemsAsync(DdbWriter ddbWriter, BatchItemsNode<IBatchGetItemBuilder> itemsNode)
         {
             var writer = ddbWriter.JsonWriter;
             var operationsCount = 0;
-            (DdbClassInfo ClassInfo, IBatchGetItemBuilder Builder)[] sortedBuilders = ArrayPool<(DdbClassInfo ClassInfo, IBatchGetItemBuilder Builder)>.Shared.Rent(OperationsLimit);
+            var sortedBuilders = ArrayPool<(DdbClassInfo ClassInfo, IBatchGetItemBuilder Builder)>.Shared.Rent(OperationsLimit);
 
             try
             {
+                string? firstTable = null;
+                var needsSort = false;
+
                 foreach (var item in itemsNode.Value)
                 {
                     if (operationsCount == OperationsLimit)
                         throw new DdbException($"Batch get item request can't contain more than {OperationsLimit} operations.");
 
                     var classInfo = _context.Config.Metadata.GetOrAddClassInfo(item.GetEntityType());
+                    var tableName = item.TableName ?? classInfo.TableName;
+                    if (operationsCount == 0)
+                        firstTable = tableName;
+                    else if (!needsSort && !string.Equals(firstTable, tableName, StringComparison.Ordinal))
+                        needsSort = true;
+
                     sortedBuilders[operationsCount++] = (classInfo, item);
                 }
 
                 if (operationsCount == 0)
                     return;
-                
-                Array.Sort(sortedBuilders, 0, operationsCount, BatchGetNodeComparer.Instance);
-                
+
+                if (needsSort)
+                    sortedBuilders.AsSpan(0, operationsCount).Sort(default(BatchGetNodeComparer));
+
                 string? currentTable = null;
                 for (var i = 0; i < operationsCount; i++)
                 {
                     var (classInfo, builder) = sortedBuilders[i];
                     var tableName = builder.TableName ?? classInfo.TableName;
-                    
+
                     if (currentTable != tableName)
                     {
                         if (i != 0)
@@ -103,19 +114,19 @@ namespace EfficientDynamoDb.Internal.Operations.BatchGetItem
 
                         WriteTableNameAsKey(writer, _context.Config.TableNamePrefix, tableName!);
                         writer.WriteStartObject();
-                        
-                        writer.WritePropertyName("Keys");
+
+                        writer.WritePropertyName(DdbEncodedNames.Keys);
                         writer.WriteStartArray();
 
                         currentTable = tableName;
                     }
 
-                    builder.GetPrimaryKeyNode().WriteValueWithoutKey(in ddbWriter, _context.Config.Metadata.GetOrAddClassInfo(builder.GetEntityType()));
+                    builder.GetPrimaryKeyNode().WriteValueWithoutKey(in ddbWriter, classInfo);
 
                     if (ddbWriter.ShouldFlush)
                         await ddbWriter.FlushAsync().ConfigureAwait(false);
                 }
-                
+
                 writer.WriteEndArray();
                 writer.WriteEndObject();
             }
@@ -126,58 +137,69 @@ namespace EfficientDynamoDb.Internal.Operations.BatchGetItem
             }
         }
 
-        private async Task WriteTables(DdbWriter ddbWriter, BatchItemsNode<IBatchGetTableBuilder> tablesNode)
+        private async ValueTask WriteTablesAsync(DdbWriter ddbWriter, BatchItemsNode<IBatchGetTableBuilder> tablesNode)
         {
             var writer = ddbWriter.JsonWriter;
             DdbExpressionVisitor? visitor = null;
-            
-            foreach (var tableBuilder in tablesNode.Value)
+
+            try
             {
-                WriteTableNameAsKey(writer, _context.Config.TableNamePrefix, GetTableName(tableBuilder));
-                writer.WriteStartObject();
-
-                var hasProjections = false;
-                var itemsWritten = false;
-                var writeState = 0;
-
-                foreach (var tableNode in tableBuilder.GetNode())
+                foreach (var tableBuilder in tablesNode.Value)
                 {
-                    switch (tableNode.Type)
+                    WriteTableNameAsKey(writer, _context.Config.TableNamePrefix, GetTableName(tableBuilder));
+                    writer.WriteStartObject();
+
+                    var hasProjections = false;
+                    var itemsWritten = false;
+                    var writeState = 0;
+
+                    foreach (var tableNode in tableBuilder.GetNode())
                     {
-                        case BuilderNodeType.Primitive:
-                            tableNode.WriteValue(in ddbWriter, ref writeState);
-                            break;
-                        case BuilderNodeType.ProjectedAttributes:
-                            hasProjections = true;
-                            break;
-                        case BuilderNodeType.BatchItems:
-                            if (itemsWritten)
+                        switch (tableNode.Type)
+                        {
+                            case BuilderNodeType.Primitive:
+                                tableNode.WriteValue(in ddbWriter, ref writeState);
                                 break;
+                            case BuilderNodeType.ProjectedAttributes:
+                                hasProjections = true;
+                                break;
+                            case BuilderNodeType.BatchItems:
+                                if (itemsWritten)
+                                    break;
 
-                            writer.WritePropertyName("Keys");
-                            writer.WriteStartArray();
-                            
-                            var itemsNode = (BatchItemsNode<IBatchGetItemBuilder>) tableNode;
+                                writer.WritePropertyName(DdbEncodedNames.Keys);
+                                writer.WriteStartArray();
 
-                            foreach (var itemBuilder in itemsNode.Value)
-                            {
-                                itemBuilder.GetPrimaryKeyNode().WriteValueWithoutKey(in ddbWriter, _context.Config.Metadata.GetOrAddClassInfo(itemBuilder.GetEntityType()));
+                                var itemsNode = (BatchItemsNode<IBatchGetItemBuilder>) tableNode;
 
-                                if (ddbWriter.ShouldFlush)
-                                    await ddbWriter.FlushAsync().ConfigureAwait(false);
-                            }
-                            
-                            writer.WriteEndArray();
+                                foreach (var itemBuilder in itemsNode.Value)
+                                {
+                                    itemBuilder.GetPrimaryKeyNode().WriteValueWithoutKey(in ddbWriter, _context.Config.Metadata.GetOrAddClassInfo(itemBuilder.GetEntityType()));
 
-                            itemsWritten = true;
-                            break;
+                                    if (ddbWriter.ShouldFlush)
+                                        await ddbWriter.FlushAsync().ConfigureAwait(false);
+                                }
+
+                                writer.WriteEndArray();
+
+                                itemsWritten = true;
+                                break;
+                        }
                     }
-                }
-                
-                if (hasProjections)
-                    writer.WriteProjectionExpression(ref visitor, tableBuilder.GetNode(), _context.Config.Metadata);
 
-                writer.WriteEndObject();
+                    if (hasProjections)
+                    {
+                        visitor ??= DdbExpressionVisitor.Rent(_context.Config.Metadata);
+                        writer.WriteProjectionExpression(ref visitor, tableBuilder.GetNode(), _context.Config.Metadata);
+                    }
+
+                    writer.WriteEndObject();
+                }
+            }
+            finally
+            {
+                if (visitor != null)
+                    DdbExpressionVisitor.Return(visitor);
             }
         }
 
@@ -191,11 +213,9 @@ namespace EfficientDynamoDb.Internal.Operations.BatchGetItem
 
             return _context.Config.Metadata.GetOrAddClassInfo(tableBuilder.GetTableType()).TableName!;
         }
-        
-        private sealed class BatchGetNodeComparer : IComparer<(DdbClassInfo ClassInfo, IBatchGetItemBuilder Builder)>
-        {
-            public static readonly BatchGetNodeComparer Instance = new BatchGetNodeComparer();
 
+        private readonly struct BatchGetNodeComparer : IComparer<(DdbClassInfo ClassInfo, IBatchGetItemBuilder Builder)>
+        {
             public int Compare((DdbClassInfo ClassInfo, IBatchGetItemBuilder Builder) x, (DdbClassInfo ClassInfo, IBatchGetItemBuilder Builder) y) =>
                 string.Compare(x.Builder.TableName ?? x.ClassInfo.TableName, y.Builder.TableName ?? y.ClassInfo.TableName, StringComparison.Ordinal);
         }
