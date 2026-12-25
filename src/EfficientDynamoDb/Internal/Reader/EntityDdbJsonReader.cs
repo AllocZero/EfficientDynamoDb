@@ -23,7 +23,14 @@ namespace EfficientDynamoDb.Internal.Reader
             try
             {
                 readStack.GetCurrent().ClassInfo ??= classInfo;
-                
+
+                if (defaultBufferSize == DefaultBufferSize && utf8Json.CanSeek)
+                {
+                    var remaining = utf8Json.Length - utf8Json.Position;
+                    if (remaining > defaultBufferSize && remaining < 256 * 1024)
+                        defaultBufferSize = (int) remaining + 1;
+                }
+
                 var buffer = ArrayPool<byte>.Shared.Rent(defaultBufferSize);
                 var clearMax = 0;
                 
