@@ -9,21 +9,26 @@ public static class TestHelper
     /// <summary>
     /// Creates a context for the configured backend. By default, it's a new in-memory DynamoDB that isn't shared with any other context.
     /// </summary>
-    public static DynamoDbContext CreateContext()
+    public static DynamoDbContext CreateContext() => new DynamoDbContext(CreateConfig());
+
+    /// <summary>
+    /// Creates a config for the configured backend, for tests that need to change it before creating a context.
+    /// </summary>
+    public static DynamoDbContextConfig CreateConfig()
     {
         var region = GetVariable("EFFDDB_TEST_AWS_REGION") ?? "us-east-1";
 
         // DynamoDB Local or another compatible endpoint, which accepts any credentials
         if (GetVariable("EFFDDB_TEST_DYNAMODB_ENDPOINT") is { } endpoint)
-            return new DynamoDbContext(new DynamoDbContextConfig(RegionEndpoint.Create(region, endpoint), DummyCredentials));
+            return new DynamoDbContextConfig(RegionEndpoint.Create(region, endpoint), DummyCredentials);
 
         if (GetProductionCredentials() is { } credentials)
-            return new DynamoDbContext(new DynamoDbContextConfig(RegionEndpoint.Create(region), credentials));
+            return new DynamoDbContextConfig(RegionEndpoint.Create(region), credentials);
 
-        return new DynamoDbContext(new DynamoDbContextConfig(RegionEndpoint.Create(region), DummyCredentials)
+        return new DynamoDbContextConfig(RegionEndpoint.Create(region), DummyCredentials)
         {
             HttpClientFactory = new InMemoryDynamoDb(region)
-        });
+        };
     }
 
     private static AwsCredentials DummyCredentials => new("dummy", "dummy");
