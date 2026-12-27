@@ -52,8 +52,16 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
         {
             if (_pooledContentStream?.Length > 0)
             {
-                await _pooledContentStream.CopyToAsync(stream).ConfigureAwait(false);
-                _pooledContentStream.Position = 0;
+                try
+                {
+                    await _pooledContentStream.CopyToAsync(stream).ConfigureAwait(false);
+                }
+                finally
+                {
+                    // Newer RecyclableMemoryStream versions move the position even when the copy fails, and retries read the same stream
+                    _pooledContentStream.Position = 0;
+                }
+
                 return;
             }
             

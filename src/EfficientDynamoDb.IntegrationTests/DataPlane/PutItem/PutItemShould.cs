@@ -52,6 +52,36 @@ public class PutItemShould
     }
 
     [Test]
+    public async Task ResendFullBodyWhenConnectionDrops()
+    {
+        var config = TestHelper.CreateConfig();
+        var httpClientFactory = new ConnectionDroppingHttpClientFactory(config.HttpClientFactory);
+        config.HttpClientFactory = httpClientFactory;
+        _context = new DynamoDbContext(config);
+
+        _testPartitionKey = $"{KeyPrefix}-connection_drop-pk";
+        _testSortKey = $"{KeyPrefix}-connection_drop-sk";
+        var testUser = new TestUser
+        {
+            PartitionKey = _testPartitionKey,
+            SortKey = _testSortKey,
+            Name = "John Doe",
+            Age = 30,
+            Email = "john.doe@example.com"
+        };
+
+        await _context.PutItemAsync(testUser);
+
+        // The dropped attempt and a single successful retry
+        httpClientFactory.AttemptsCount.ShouldBe(2);
+        var retrievedItem = await _context.GetItem<TestUser>()
+            .WithPrimaryKey(_testPartitionKey, _testSortKey)
+            .WithConsistentRead(true)
+            .ToItemAsync();
+        retrievedItem.ShouldBe(testUser);
+    }
+
+    [Test]
     public void ThrowWhenMissingSortKey()
     {
         Should.Throw<ValidationException>(async () =>
