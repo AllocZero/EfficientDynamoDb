@@ -4,7 +4,6 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
-using System.Threading;
 using System.Threading.Tasks;
 using EfficientDynamoDb.Converters;
 using EfficientDynamoDb.Internal.Core;
@@ -17,20 +16,6 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
         internal static readonly RecyclableMemoryStreamManager MemoryStreamManager = new RecyclableMemoryStreamManager();
         private static readonly JsonWriterOptions JsonWriterOptions = new JsonWriterOptions {SkipValidation = true};
 
-        private sealed class PooledWriter
-        {
-            public readonly PooledByteBufferWriter BufferWriter;
-            public readonly Utf8JsonWriter JsonWriter;
-
-            public PooledWriter()
-            {
-                BufferWriter = new PooledByteBufferWriter(rentImmediately: false);
-                JsonWriter = new Utf8JsonWriter(BufferWriter, JsonWriterOptions);
-            }
-        }
-
-        private static readonly PooledWriter?[] WriterPool = new PooledWriter?[Math.Min(Environment.ProcessorCount * 2, 32)];
-
         private MemoryStream? _pooledContentStream;
         private byte[]? _serializedBuffer;
         private int _serializedLength;
@@ -42,52 +27,23 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
             Headers.TryAddWithoutValidation("Content-Type", "application/x-amz-json-1.0");
         }
 
-        private static PooledWriter RentWriter(Stream? stream)
-        {
-            var pool = WriterPool;
-            for (var i = 0; i < pool.Length; i++)
-            {
-                var item = pool[i];
-                if (item != null && Interlocked.CompareExchange(ref pool[i], null, item) == item)
-                {
-                    item.BufferWriter.Bind(stream);
-                    item.JsonWriter.Reset(item.BufferWriter);
-                    return item;
-                }
-            }
-
-            var created = new PooledWriter();
-            created.BufferWriter.Bind(stream);
-            return created;
-        }
-
-        private static void ReturnWriter(PooledWriter pooled)
-        {
-            pooled.BufferWriter.Unbind();
-
-            var pool = WriterPool;
-            for (var i = 0; i < pool.Length; i++)
-            {
-                if (pool[i] == null && Interlocked.CompareExchange(ref pool[i], pooled, null) == null)
-                    return;
-            }
-        }
-
         internal ValueTask<ReadOnlyMemory<byte>> GetSerializedContentAsync()
         {
             if (_serializedBuffer != null)
                 return new ValueTask<ReadOnlyMemory<byte>>(new ReadOnlyMemory<byte>(_serializedBuffer, 0, _serializedLength));
 
-            var pooled = RentWriter(stream: null);
-            var ddbWriter = new DdbWriter(pooled.JsonWriter, pooled.BufferWriter);
+            var bufferWriter = new PooledByteBufferWriter();
+            var jsonWriter = new Utf8JsonWriter(bufferWriter, JsonWriterOptions);
             ValueTask writeTask;
             try
             {
-                writeTask = WriteDataAsync(ddbWriter);
+                writeTask = WriteDataAsync(new DdbWriter(jsonWriter, bufferWriter));
             }
             catch
             {
-                ReturnWriter(pooled);
+                // Dispose the writer first so pending bytes are flushed into bufferWriter and cleared before returning to ArrayPool.
+                jsonWriter.Dispose();
+                bufferWriter.Dispose();
                 throw;
             }
 
@@ -95,35 +51,31 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
             {
                 try
                 {
-                    if (pooled.JsonWriter.BytesPending > 0)
-                        pooled.JsonWriter.Flush();
-
-                    (_serializedBuffer, _serializedLength) = pooled.BufferWriter.DetachBuffer();
+                    jsonWriter.Dispose();
+                    (_serializedBuffer, _serializedLength) = bufferWriter.DetachBuffer();
                     return new ValueTask<ReadOnlyMemory<byte>>(new ReadOnlyMemory<byte>(_serializedBuffer, 0, _serializedLength));
                 }
                 finally
                 {
-                    ReturnWriter(pooled);
+                    bufferWriter.Dispose();
                 }
             }
 
-            return FinishGetSerializedContentAsync(pooled, writeTask);
+            return FinishGetSerializedContentAsync(bufferWriter, jsonWriter, writeTask);
         }
 
-        private async ValueTask<ReadOnlyMemory<byte>> FinishGetSerializedContentAsync(PooledWriter pooled, ValueTask writeTask)
+        private async ValueTask<ReadOnlyMemory<byte>> FinishGetSerializedContentAsync(
+            PooledByteBufferWriter bufferWriter, Utf8JsonWriter jsonWriter, ValueTask writeTask)
         {
-            try
+            using (bufferWriter)
             {
-                await writeTask.ConfigureAwait(false);
-                if (pooled.JsonWriter.BytesPending > 0)
-                    pooled.JsonWriter.Flush();
+                await using (jsonWriter.ConfigureAwait(false))
+                {
+                    await writeTask.ConfigureAwait(false);
+                }
 
-                (_serializedBuffer, _serializedLength) = pooled.BufferWriter.DetachBuffer();
+                (_serializedBuffer, _serializedLength) = bufferWriter.DetachBuffer();
                 return new ReadOnlyMemory<byte>(_serializedBuffer, 0, _serializedLength);
-            }
-            finally
-            {
-                ReturnWriter(pooled);
             }
         }
 
@@ -192,17 +144,16 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
                 return;
             }
 
-            var pooled = RentWriter(stream);
-            try
-            {
-                var ddbWriter = new DdbWriter(pooled.JsonWriter, pooled.BufferWriter);
-                await WriteDataAsync(ddbWriter).ConfigureAwait(false);
-                await ddbWriter.FlushAsync().ConfigureAwait(false);
-            }
-            finally
-            {
-                ReturnWriter(pooled);
-            }
+            // Pooled buffer may seems redundant while reviewing current method, but when passed to json writer it completely changes the write logic.
+            // Instead of reallocating new in-memory arrays when json size grows and Flush is not called explicitly - it now uses pooled buffer.
+            // With proper flushing logic amount of buffer growths/copies should be zero and amount of memory allocations should be zero as well.
+            using var bufferWriter = new PooledByteBufferWriter(stream);
+            await using var writer = new Utf8JsonWriter(bufferWriter, JsonWriterOptions);
+            var ddbWriter = new DdbWriter(writer, bufferWriter);
+
+            await WriteDataAsync(ddbWriter).ConfigureAwait(false);
+
+            await ddbWriter.FlushAsync().ConfigureAwait(false);
         }
 
         protected override bool TryComputeLength(out long length)
