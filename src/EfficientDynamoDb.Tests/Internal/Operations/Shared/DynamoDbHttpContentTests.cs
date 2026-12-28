@@ -48,4 +48,50 @@ public class DynamoDbHttpContentTests
         var json = await reader.ReadToEndAsync();
         json.ShouldBe(Encoding.UTF8.GetString(first.Span));
     }
+
+    [Test]
+    public async Task ReadAsStreamAsync_ReturnsFullBodyOnEveryAttempt()
+    {
+        using var content = CreateContent();
+        var expected = (await content.GetSerializedContentAsync()).ToArray();
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            // A custom handler that reads the body without rewinding it
+            using var body = new MemoryStream();
+            await (await content.ReadAsStreamAsync()).CopyToAsync(body);
+            body.ToArray().ShouldBe(expected);
+
+            await content.CopyToAsync(Stream.Null);
+        }
+    }
+
+    [Test]
+    public async Task CopyToAsync_SendsFullBodyWhenReadStreamIsDisposed()
+    {
+        using var content = CreateContent();
+        var expected = (await content.GetSerializedContentAsync()).ToArray();
+
+        await (await content.ReadAsStreamAsync()).DisposeAsync();
+
+        using var sent = new MemoryStream();
+        await content.CopyToAsync(sent);
+        sent.ToArray().ShouldBe(expected);
+    }
+
+    [Test]
+    public async Task GetSerializedContentAsync_SetsContentLengthHeader()
+    {
+        using var content = CreateContent();
+        var body = await content.GetSerializedContentAsync();
+
+        // NonValidated doesn't compute the header, so it's only here if it was set before the send
+        content.Headers.NonValidated["Content-Length"].ToString().ShouldBe(body.Length.ToString());
+    }
+
+    private static GetItemHttpContent CreateContent() => new(new GetItemRequest
+    {
+        TableName = "test_table",
+        Key = new PrimaryKey("pk", new StringAttributeValue("pk_1"), "sk", new StringAttributeValue("sk_1"))
+    }, null, "pk", "sk");
 }

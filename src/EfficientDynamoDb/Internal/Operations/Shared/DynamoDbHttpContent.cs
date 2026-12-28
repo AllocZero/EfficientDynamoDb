@@ -19,6 +19,7 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
         private MemoryStream? _pooledContentStream;
         private byte[]? _serializedBuffer;
         private int _serializedLength;
+        private MemoryStream? _serializedReadStream;
 
         protected DynamoDbHttpContent(string amzTarget)
         {
@@ -30,7 +31,7 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
         internal ValueTask<ReadOnlyMemory<byte>> GetSerializedContentAsync()
         {
             if (_serializedBuffer != null)
-                return new ValueTask<ReadOnlyMemory<byte>>(new ReadOnlyMemory<byte>(_serializedBuffer, 0, _serializedLength));
+                return new ValueTask<ReadOnlyMemory<byte>>(_serializedBuffer.AsMemory(0, _serializedLength));
 
             var bufferWriter = new PooledByteBufferWriter();
             var jsonWriter = new Utf8JsonWriter(bufferWriter, JsonWriterOptions);
@@ -52,8 +53,7 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
                 try
                 {
                     jsonWriter.Dispose();
-                    (_serializedBuffer, _serializedLength) = bufferWriter.DetachBuffer();
-                    return new ValueTask<ReadOnlyMemory<byte>>(new ReadOnlyMemory<byte>(_serializedBuffer, 0, _serializedLength));
+                    return new ValueTask<ReadOnlyMemory<byte>>(CompleteSerialization(bufferWriter));
                 }
                 finally
                 {
@@ -74,15 +74,22 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
                     await writeTask.ConfigureAwait(false);
                 }
 
-                (_serializedBuffer, _serializedLength) = bufferWriter.DetachBuffer();
-                return new ReadOnlyMemory<byte>(_serializedBuffer, 0, _serializedLength);
+                return CompleteSerialization(bufferWriter);
             }
+        }
+
+        private ReadOnlyMemory<byte> CompleteSerialization(PooledByteBufferWriter bufferWriter)
+        {
+            (_serializedBuffer, _serializedLength) = bufferWriter.DetachBuffer();
+            // Otherwise HttpClient adds this header during the send, which isn't thread-safe when a custom handler sends the same content in parallel
+            Headers.ContentLength = _serializedLength;
+            return _serializedBuffer.AsMemory(0, _serializedLength);
         }
 
         protected override Task<Stream> CreateContentReadStreamAsync()
         {
             if (_serializedBuffer != null)
-                return Task.FromResult<Stream>(new MemoryStream(_serializedBuffer, 0, _serializedLength, writable: false, publiclyVisible: true));
+                return Task.FromResult<Stream>(_serializedReadStream = new MemoryStream(_serializedBuffer, 0, _serializedLength, writable: false, publiclyVisible: true));
 
             return GlobalDynamoDbConfig.UseMemoryStreamPooling ? CreatePooledContentReadStreamAsync() : base.CreateContentReadStreamAsync();
         }
@@ -122,7 +129,13 @@ namespace EfficientDynamoDb.Internal.Operations.Shared
         protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
         {
             if (_serializedBuffer != null)
-                return stream.WriteAsync(new ReadOnlyMemory<byte>(_serializedBuffer, 0, _serializedLength)).AsTask();
+            {
+                // HttpContent caches the read stream, so rewind it for custom handlers that read the body again on retry
+                if (_serializedReadStream is { CanSeek: true })
+                    _serializedReadStream.Position = 0;
+
+                return stream.WriteAsync(_serializedBuffer.AsMemory(0, _serializedLength)).AsTask();
+            }
 
             return SerializeToStreamSlowAsync(stream);
         }
