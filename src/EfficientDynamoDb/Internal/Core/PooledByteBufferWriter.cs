@@ -46,6 +46,15 @@ namespace EfficientDynamoDb.Internal.Core
             _index = 0;
             _flushThreshold = CalculateFlushThreshold();
         }
+
+        internal (byte[] Buffer, int Length) DetachBuffer()
+        {
+            var buffer = _rentedBuffer!;
+            var length = _index;
+            _rentedBuffer = null;
+            _index = 0;
+            return (buffer, length);
+        }
         
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool ShouldFlush(Utf8JsonWriter writer)
