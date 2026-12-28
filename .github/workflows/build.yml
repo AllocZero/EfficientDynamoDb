@@ -82,11 +82,16 @@ jobs:
     - name: Restore dependencies
       run: dotnet restore
     - name: Build Integration Tests Project
+      id: build
       run: dotnet build --configuration Release --no-restore src/EfficientDynamoDb.IntegrationTests/EfficientDynamoDb.IntegrationTests.csproj
-    - name: Run Integration Tests
+    - name: Run Integration Tests (DynamoDB Local)
       run: dotnet test --no-restore --no-build --configuration Release src/EfficientDynamoDb.IntegrationTests/EfficientDynamoDb.IntegrationTests.csproj
       env:
         EFFDDB_TEST_DYNAMODB_ENDPOINT: http://localhost:8000
+    # Runs even if the DynamoDB Local tests failed, to show whether both backends are affected
+    - name: Run Integration Tests (in-memory)
+      if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+      run: dotnet test --no-restore --no-build --configuration Release src/EfficientDynamoDb.IntegrationTests/EfficientDynamoDb.IntegrationTests.csproj
     - name: Stop Docker Compose services
       if: always()
       run: docker compose -f src/EfficientDynamoDb.IntegrationTests/docker-compose.yml down
