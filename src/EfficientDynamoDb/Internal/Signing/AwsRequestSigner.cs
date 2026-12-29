@@ -17,13 +17,20 @@ namespace EfficientDynamoDb.Internal.Signing
 
         public static void Sign(HttpRequestMessage request, RecyclableMemoryStream content, in SigningMetadata metadata, SigningKeyCache signingKeyCache)
         {
+            var sequence = content.GetReadOnlySequence();
+            var data = sequence.IsSingleSegment ? sequence.First : content.GetBuffer();
+            Sign(request, data.Span.Slice(0, (int) sequence.Length), in metadata, signingKeyCache);
+        }
+
+        public static void Sign(HttpRequestMessage request, ReadOnlySpan<byte> content, in SigningMetadata metadata, SigningKeyCache signingKeyCache)
+        {
             ValidateInput(request, metadata.ServiceName);
             UpdateRequestUri(metadata.BaseAddress, request);
 
             request.Headers.Add(HeaderKeys.XAmzDateHeader, metadata.TimestampIso8601BasicDateTimeString);
 
             Span<byte> contentHash = stackalloc byte[32];
-            CalculateContentHash(content, ref contentHash);
+            SHA256.HashData(content, contentHash);
             AddConditionalHeaders(request, in metadata);
 
             
@@ -48,16 +55,6 @@ namespace EfficientDynamoDb.Internal.Signing
                 builder.Dispose();
                 signedHeadersBuilder.Dispose();
             }
-        }
-        
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static void CalculateContentHash(RecyclableMemoryStream stream, ref Span<byte> hash)
-        {
-            var sequence = stream.GetReadOnlySequence();
-
-            var data = sequence.IsSingleSegment ? sequence.First : stream.GetBuffer();
-
-            SHA256.HashData(data.Span.Slice(0, (int)sequence.Length), hash);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
