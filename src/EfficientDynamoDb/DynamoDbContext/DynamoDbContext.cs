@@ -47,13 +47,7 @@ namespace EfficientDynamoDb
 
             var expectedCrc = response.GetExpectedCrc();
             var classInfo = Config.Metadata.GetOrAddClassInfo(typeof(TResult), typeof(JsonObjectDdbConverter<TResult>));
-
-            var bufferSize = EntityDdbJsonReader.DefaultBufferSize;
-            var contentLength = response.Content.Headers.ContentLength;
-            if (contentLength.HasValue && contentLength.Value > bufferSize && contentLength.Value < 256 * 1024 && !response.IsGzipEncoded())
-                bufferSize = (int) contentLength.Value + 1;
-
-            var result = await EntityDdbJsonReader.ReadAsync<TResult>(responseStream, classInfo, Config.Metadata, expectedCrc.HasValue, bufferSize, cancellationToken).ConfigureAwait(false);
+            var result = await EntityDdbJsonReader.ReadAsync<TResult>(responseStream, classInfo, Config.Metadata, expectedCrc.HasValue, cancellationToken: cancellationToken).ConfigureAwait(false);
 
             if (expectedCrc.HasValue && expectedCrc.Value != result.Crc)
                 throw new ChecksumMismatchException();

@@ -11,9 +11,9 @@ namespace EfficientDynamoDb.Internal.Reader
 {
     internal static partial class DdbJsonReader
     {
-        internal const int DefaultBufferSize = 16 * 1024;
+        private const int DefaultBufferSize = 16 * 1024;
         
-        public static async ValueTask<ReadResult<Document>> ReadAsync(Stream utf8Json, IParsingOptions options, bool returnCrc, CancellationToken cancellationToken = default, int defaultBufferSize = DefaultBufferSize)
+        public static async ValueTask<ReadResult<Document>> ReadAsync(Stream utf8Json, IParsingOptions options, bool returnCrc, CancellationToken cancellationToken = default)
         {
             var readerState = new JsonReaderState();
 
@@ -22,15 +22,8 @@ namespace EfficientDynamoDb.Internal.Reader
             try
             {
                 options.StartParsing(ref readStack);
-
-                if (defaultBufferSize == DefaultBufferSize && utf8Json.CanSeek)
-                {
-                    var remaining = utf8Json.Length - utf8Json.Position;
-                    if (remaining > defaultBufferSize && remaining < 256 * 1024)
-                        defaultBufferSize = (int) remaining + 1;
-                }
-
-                var buffer = ArrayPool<byte>.Shared.Rent(defaultBufferSize);
+                
+                var buffer = ArrayPool<byte>.Shared.Rent(DefaultBufferSize);
                 var clearMax = 0;
                 
                 try

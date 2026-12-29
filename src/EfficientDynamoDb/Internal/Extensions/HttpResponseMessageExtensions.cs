@@ -14,12 +14,7 @@ namespace EfficientDynamoDb.Internal.Extensions
             await using var responseStream = await response.GetDecodedStreamAsync(cancellationToken).ConfigureAwait(false);
 
             var expectedCrc = response.GetExpectedCrc();
-            var bufferSize = DdbJsonReader.DefaultBufferSize;
-            var contentLength = response.Content.Headers.ContentLength;
-            if (contentLength.HasValue && contentLength.Value > bufferSize && contentLength.Value < 256 * 1024 && !response.IsGzipEncoded())
-                bufferSize = (int) contentLength.Value + 1;
-
-            var result = await DdbJsonReader.ReadAsync(responseStream, options, expectedCrc.HasValue, cancellationToken, bufferSize).ConfigureAwait(false);
+            var result = await DdbJsonReader.ReadAsync(responseStream, options, expectedCrc.HasValue, cancellationToken).ConfigureAwait(false);
 
             if (expectedCrc.HasValue && expectedCrc.Value != result.Crc)
                 throw new ChecksumMismatchException();

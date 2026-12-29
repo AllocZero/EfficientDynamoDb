@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
+using EfficientDynamoDb.Internal.Constants;
 
 namespace EfficientDynamoDb.Internal
 {
@@ -11,7 +12,7 @@ namespace EfficientDynamoDb.Internal
     {
         internal static bool IsGzipEncoded(this HttpResponseMessage response)
         {
-            if (!response.Content.Headers.NonValidated.TryGetValues("Content-Encoding", out var values))
+            if (!response.Content.Headers.NonValidated.TryGetValues(HeaderKeys.ContentEncodingHeader, out var values))
                 return false;
 
             foreach (var value in values)
