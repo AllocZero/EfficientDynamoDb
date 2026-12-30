@@ -7,6 +7,7 @@ using EfficientDynamoDb.DocumentModel;
 using EfficientDynamoDb.FluentCondition.Core;
 using EfficientDynamoDb.FluentCondition.Core.AttributeFilters;
 using NUnit.Framework;
+using Shouldly;
 
 namespace EfficientDynamoDb.Tests.FluentCondition
 {
@@ -112,6 +113,10 @@ namespace EfficientDynamoDb.Tests.FluentCondition
             request.ShouldHaveNames(names);
             request.ShouldHaveValues(values);
         }
+
+        [TestCase(typeof(IAttributeFilter<Entity>))]
+        [TestCase(typeof(ISizeOfAttributeFilter<Entity>))]
+        public void HaveTestCaseForEveryOperator(Type operators) => OperatorCalls.FindMissing(operators, Conditions()).ShouldBeEmpty();
 
         [TestCase(AttributeType.String, "S")]
         [TestCase(AttributeType.Number, "N")]
