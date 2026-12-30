@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Text;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.Json;
 using EfficientDynamoDb.Converters;
@@ -36,7 +37,7 @@ namespace EfficientDynamoDb.Internal.Converters.Primitives.Enums
 
         public void WritePropertyName(in DdbWriter writer, ref TEnum value) => writer.JsonWriter.WritePropertyName(Unsafe.As<TEnum, int>(ref value));
 
-        public string WriteStringValue(ref TEnum value) => Unsafe.As<TEnum, int>(ref value).ToString();
+        public string WriteStringValue(ref TEnum value) => Unsafe.As<TEnum, int>(ref value).ToString(CultureInfo.InvariantCulture);
 
         public void WriteStringValue(in DdbWriter writer, ref TEnum value) => writer.JsonWriter.WriteStringValue(Unsafe.As<TEnum, int>(ref value));
 

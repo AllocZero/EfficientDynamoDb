@@ -38,6 +38,11 @@ namespace EfficientDynamoDb.Converters
         internal bool CanSeek { get; set; }
 
         internal abstract void Write(in DdbWriter writer, object value);
+
+        /// <summary>
+        /// Returns the attribute name that is used to store a value with the specified dictionary key.
+        /// </summary>
+        internal virtual string GetDictionaryKeyName(object key) => throw new NotSupportedException($"{GetType().Name} doesn't support dictionary keys.");
     }
 
     public abstract class DdbConverter<T> : DdbConverter
