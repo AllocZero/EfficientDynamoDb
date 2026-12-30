@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Reflection;
@@ -59,15 +60,11 @@ namespace EfficientDynamoDb.FluentCondition.Factories
 
         protected override Expression VisitMember(MemberExpression node)
         {
-            if (node.Expression is ConstantExpression constantExpression && node.Member is FieldInfo fieldInfo)
-            {
-                var value = fieldInfo.GetValue(constantExpression.Value);
-                _builder.Append(value);
+            // Captured variables, fields, and static members are values, not entity attributes
+            if (node.Expression is null or ConstantExpression)
+                throw CreateNotAttributeException(node.Member.Name);
 
-                return node;
-            }
-
-            if (node.Expression!.NodeType != ExpressionType.Parameter)
+            if (node.Expression.NodeType != ExpressionType.Parameter)
                 Visit(node.Expression);
 
             if (_builder.Length > 0)
@@ -89,62 +86,94 @@ namespace EfficientDynamoDb.FluentCondition.Factories
         protected override Expression VisitBinary(BinaryExpression node)
         {
             if (node.NodeType == ExpressionType.ArrayIndex)
-            {
-                Visit(node.Left);
-
-                _builder.Append('[');
-                Visit(node.Right);
-                _builder.Append(']');
-                
-                ClassInfo = ClassInfo.ElementClassInfo!;
-            }
+                VisitIndexer(node.Left, node.Right);
 
             return node;
         }
 
         protected override Expression VisitIndex(IndexExpression node)
         {
-            if (node.Object!.NodeType != ExpressionType.Parameter)
-                Visit(node.Object);
-            
-            _builder.Append('[');
-            Visit(node.Arguments);
-            _builder.Append(']');
-            
-            ClassInfo = ClassInfo.ElementClassInfo!;
-            
+            VisitIndexer(node.Object!, node.Arguments.Count == 1 ? node.Arguments[0] : null);
+
             return node;
         }
 
-        protected override Expression VisitConstant(ConstantExpression node)
-        {
-            _builder.Append(node.Value);
-            
-            return node;
-        }
+        protected override Expression VisitConstant(ConstantExpression node) => throw CreateNotAttributeException(node.ToString());
 
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
             if (node.Method.IsSpecialName && node.Method.Name == "get_Item")
-            {
-                Visit(node.Object);
-                
-                if ((ClassInfo.ClassType & DdbClassType.Dictionary) != 0)
-                {
-                    _builder.Append('.');
-                    Visit(node.Arguments);
-                }
-                else
-                {
-                    _builder.Append('[');
-                    Visit(node.Arguments);
-                    _builder.Append(']'); 
-                }
-
-                ClassInfo = ClassInfo.ElementClassInfo!;
-            }
+                VisitIndexer(node.Object!, node.Arguments.Count == 1 ? node.Arguments[0] : null);
 
             return node;
+        }
+
+        private void VisitIndexer(Expression instance, Expression? argumentExpression)
+        {
+            Visit(instance);
+
+            var argument = argumentExpression == null ? null : GetIndexerArgument(argumentExpression);
+
+            if ((ClassInfo.ClassType & DdbClassType.Dictionary) != 0)
+            {
+                if (argument == null)
+                    throw new DdbException("Dictionary key can't be null in an expression.");
+
+                if (_builder.Length > 0)
+                    _builder.Append('.');
+
+                // A key can contain characters that aren't allowed in an expression, so it's always replaced with a placeholder
+                _builder.Append("#f");
+                _builder.Append(_cachedAttributeNames.Count);
+                _cachedAttributeNames.Add(ClassInfo.ConverterBase.GetDictionaryKeyName(argument));
+            }
+            else
+            {
+                if (argument is not (int or long))
+                    throw new DdbException($"Only integer indexes are supported in expressions for type {ClassInfo.Type.Name}.");
+
+                _builder.Append('[');
+                _builder.Append(argument);
+                _builder.Append(']');
+            }
+
+            ClassInfo = ClassInfo.ElementClassInfo!;
+        }
+
+        private static DdbException CreateNotAttributeException(string name) => new DdbException(
+            $"'{name}' is not an entity attribute. To use its value, pass it directly instead of a lambda: 'EqualTo(value)', not 'EqualTo(x => value)'.");
+
+        private static object? GetIndexerArgument(Expression expression)
+        {
+            switch (expression)
+            {
+                case ConstantExpression constant:
+                    return constant.Value;
+                case MemberExpression { Member: FieldInfo field, Expression: null or ConstantExpression } member:
+                    return field.GetValue((member.Expression as ConstantExpression)?.Value);
+                case UnaryExpression { NodeType: ExpressionType.Convert or ExpressionType.ConvertChecked } conversion:
+                {
+                    var value = GetIndexerArgument(conversion.Operand);
+                    if (conversion.Type.IsInstanceOfType(value))
+                        return value;
+
+                    // Widening integer conversions never lose data, so they don't need the interpreter
+                    switch (value)
+                    {
+                        case byte or short or int when conversion.Type == typeof(long):
+                            return Convert.ToInt64(value);
+                        case byte or short when conversion.Type == typeof(int):
+                            return Convert.ToInt32(value);
+                    }
+
+                    // Interpretation is slow, but it's only needed when the argument has a different type than the indexer parameter
+                    var body = Expression.Convert(conversion.Update(Expression.Constant(value, conversion.Operand.Type)), typeof(object));
+                    return Expression.Lambda<Func<object?>>(body).Compile(true)();
+                }
+                default:
+                    throw new DdbException(
+                        $"Indexer argument '{expression}' is not supported in expressions. Only literals, constants, fields, and variables can be used, so save the value to a local variable first.");
+            }
         }
     }
 }

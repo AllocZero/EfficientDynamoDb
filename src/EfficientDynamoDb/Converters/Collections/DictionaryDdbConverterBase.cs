@@ -38,6 +38,12 @@ namespace EfficientDynamoDb.Converters.Collections
         }
 
         protected abstract TDictionary ToResult(Dictionary<TKey, TValue> dictionary);
+
+        internal sealed override string GetDictionaryKeyName(object key)
+        {
+            var castedKey = (TKey) key;
+            return KeyDictionaryConverter.WriteStringValue(ref castedKey);
+        }
         
         internal override bool TryRead(ref DdbReader reader, out TDictionary value)
         {
