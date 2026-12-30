@@ -2,7 +2,6 @@ using System;
 using System.Runtime.CompilerServices;
 using EfficientDynamoDb.Converters;
 using EfficientDynamoDb.DocumentModel;
-using EfficientDynamoDb.Internal.Extensions;
 using EfficientDynamoDb.Internal.Metadata;
 using EfficientDynamoDb.Internal.Reader.DocumentDdbReader;
 
@@ -29,7 +28,7 @@ namespace EfficientDynamoDb.Internal.Converters.Documents
                 return;
             }
             
-            writer.JsonWriter.WriteAttributesDictionary(value);
+            new MapAttributeValue(value).Write(writer.JsonWriter);
         }
     }
 
