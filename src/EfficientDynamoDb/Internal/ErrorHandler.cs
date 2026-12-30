@@ -31,7 +31,7 @@ namespace EfficientDynamoDb.Internal
                 if (response.StatusCode == HttpStatusCode.ServiceUnavailable)
                     return new ServiceUnavailableException("DynamoDB is currently unavailable. (This should be a temporary state.)");
 
-                var hasGzipHeader = response.Content.Headers.ContentEncoding.Contains("gzip");
+                var hasGzipHeader = response.IsGzipEncoded();
                 await using var parsedStreamOwner = await DecodeErrorStreamAsync(responseStream, hasGzipHeader, cancellationToken).ConfigureAwait(false);
 
                 var errorStream = parsedStreamOwner.Stream;

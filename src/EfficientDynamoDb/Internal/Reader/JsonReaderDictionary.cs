@@ -14,67 +14,65 @@ namespace EfficientDynamoDb.Internal.Reader
 {
     public class JsonReaderDictionary<TValue> where TValue : class
     {
-        private struct Entry {
-            public ulong HashCode;    // Lower 31 bits of hash code, -1 if unused
-            public int Next;        // Index of next entry, -1 if last
+        private struct Entry
+        {
+            public ulong HashCode;
+            public int Next;
             public byte[] Key;
-            public TValue Value;    // Value of entry
+            public TValue Value;
         }
-        
-        private int[]? _buckets;
-        private Entry[]? _entries;
+
+        private int[] _buckets;
+        private Entry[] _entries;
         private int _count;
-        private ulong _bucketsLength;
+        private int _shift;
 
         public JsonReaderDictionary()
         {
-            var size = KeysCache.GetPrime(0);
-            
+            const int size = 16;
+
             _buckets = new int[size];
             _buckets.AsSpan().Fill(-1);
-            _bucketsLength = (ulong) size;
+            _shift = JsonNameHash.GetShift(size);
             _entries = new Entry[size];
             _count = 0;
         }
 
         public void Add(string key, TValue value)
         {
-            var bytesLength = Encoding.UTF8.GetByteCount(key);
-            Span<byte> buffer = stackalloc byte[bytesLength];
-            Encoding.UTF8.GetBytes(key, buffer);
+            var bytes = Encoding.UTF8.GetBytes(key);
+            var hashCode = JsonNameHash.GetKey(bytes);
 
-            var hashCode = KeysCache.GetKey(buffer);
-            var targetBucket = hashCode % _bucketsLength;
+            if (_count == _entries.Length)
+                Resize(_entries.Length * 2);
 
-            if (_count == _entries!.Length)
-            {
-                var newSize = KeysCache.GetPrime(_count * 2);
-                Resize(newSize);
-                targetBucket = hashCode % _bucketsLength;
-            }
-
+            var targetBucket = JsonNameHash.GetBucketIndex(hashCode, _shift);
             var index = _count++;
 
-            _entries[index].HashCode = hashCode;
-            _entries[index].Next = _buckets![targetBucket];
-            _entries[index].Key = Encoding.UTF8.GetBytes(key);
-            _entries[index].Value = value;
+            ref var entry = ref _entries[index];
+            entry.HashCode = hashCode;
+            entry.Next = _buckets[targetBucket];
+            entry.Key = bytes;
+            entry.Value = value;
             _buckets[targetBucket] = index;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryGetValue(ref Utf8JsonReader reader, [NotNullWhen(true)] out TValue? value)
         {
-            var hashCode = KeysCache.GetKey(reader.ValueSpan);
-            var targetBucket = hashCode % _bucketsLength;
-            
-            for (var i = _buckets![targetBucket]; i >= 0; i = _entries[i].Next)
-            {
-                if (!(_entries![i].HashCode == hashCode && (reader.ValueSpan.Length <= 7 || reader.ValueTextEquals(_entries[i].Key))))
-                    continue;
+            var valueSpan = reader.ValueSpan;
+            var hashCode = JsonNameHash.GetKey(valueSpan);
+            var targetBucket = JsonNameHash.GetBucketIndex(hashCode, _shift);
+            var entries = _entries;
 
-                value = _entries[i].Value;
-                return true;
+            for (var i = _buckets[targetBucket]; i >= 0; i = entries[i].Next)
+            {
+                ref var entry = ref entries[i];
+                if (entry.HashCode == hashCode && (JsonNameHash.IsFullNameInKey(valueSpan) || reader.ValueTextEquals(entry.Key)))
+                {
+                    value = entry.Value;
+                    return true;
+                }
             }
 
             value = null;
@@ -83,22 +81,21 @@ namespace EfficientDynamoDb.Internal.Reader
 
         private void Resize(int newSize)
         {
-            var oldBuckets = _buckets;
             var oldEntries = _entries;
-            
+
             _buckets = new int[newSize];
             _buckets.AsSpan().Fill(-1);
             _entries = new Entry[newSize];
-            _bucketsLength = (ulong) newSize;
+            _shift = JsonNameHash.GetShift(newSize);
 
             oldEntries.AsSpan(0, _count).CopyTo(_entries);
-           
+
             for (var i = 0; i < _count; i++)
             {
-                if (_entries[i].HashCode == 0) 
+                if (_entries[i].HashCode == 0)
                     continue;
-                
-                var bucket = _entries[i].HashCode % _bucketsLength;
+
+                var bucket = JsonNameHash.GetBucketIndex(_entries[i].HashCode, _shift);
                 _entries[i].Next = _buckets[bucket];
                 _buckets[bucket] = i;
             }
