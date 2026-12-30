@@ -46,7 +46,9 @@ namespace EfficientDynamoDb.Tests.FluentCondition
             yield return Case(() => Name.BeginsWith("n"), "begins_with(#f0,:v0)", "name", "{\"S\":\"n\"}");
             yield return Case(() => Name.BeginsWith(x => x.Other), "begins_with(#f0,#f1)", "name other");
             yield return Case(() => Name.Contains("n"), "contains (#f0,:v0)", "name", "{\"S\":\"n\"}");
+            yield return Case(() => Name.Contains(x => x.Other), "contains (#f0,#f1)", "name other");
             yield return Case(() => Numbers.Contains(1), "contains (#f0,:v0)", "numbers", "{\"N\":\"1\"}");
+            yield return Case(() => Numbers.ContainsSizeOf(x => x.Name), "contains (#f0,size(#f1))", "numbers name");
             yield return Case(() => A.Exists(), "attribute_exists(#f0)", "a");
             yield return Case(() => A.NotExists(), "attribute_not_exists(#f0)", "a");
 
