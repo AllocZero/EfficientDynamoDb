@@ -9,12 +9,10 @@ namespace EfficientDynamoDb.FluentCondition.Operators.Common
 {
     internal sealed class FilterContains<TEntity, TProperty> : FilterBase<TEntity>
     {
-        private readonly bool _useSize;
         private TProperty _value;
 
-        public FilterContains(Expression expression, bool useSize, TProperty value) : base(expression)
+        public FilterContains(Expression expression, TProperty value) : base(expression)
         {
-            _useSize = useSize;
             _value = value;
         }
 
@@ -25,7 +23,7 @@ namespace EfficientDynamoDb.FluentCondition.Operators.Common
             visitor.Visit<TEntity>(Expression);
 
             builder.Append("contains (");
-            WriteEncodedExpressionName(visitor.Builder, _useSize, ref builder);
+            builder.Append(visitor.Builder);
             builder.Append(",:v");
             builder.Append(valuesCount++);
             builder.Append(')');
@@ -49,13 +47,11 @@ namespace EfficientDynamoDb.FluentCondition.Operators.Common
     
     internal sealed class FilterContains<TEntity> : FilterBase<TEntity>
     {
-        private readonly bool _useSize;
         private readonly Expression _valueExpression;
         private readonly bool _useValueSize;
 
-        public FilterContains(Expression expression, bool useSize, Expression valueExpression, bool useValueSize) : base(expression)
+        public FilterContains(Expression expression, Expression valueExpression, bool useValueSize) : base(expression)
         {
-            _useSize = useSize;
             _valueExpression = valueExpression;
             _useValueSize = useValueSize;
         }
@@ -67,7 +63,7 @@ namespace EfficientDynamoDb.FluentCondition.Operators.Common
             visitor.Visit<TEntity>(Expression);
             
             builder.Append("contains (");
-            WriteEncodedExpressionName(visitor.Builder, _useSize, ref builder);
+            builder.Append(visitor.Builder);
             builder.Append(",");
 
             visitor.Visit<TEntity>(_valueExpression);

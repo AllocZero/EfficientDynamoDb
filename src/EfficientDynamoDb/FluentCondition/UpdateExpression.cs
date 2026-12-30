@@ -14,9 +14,6 @@ namespace EfficientDynamoDb.FluentCondition
     // SET #a = if_not_exists(#a, :val)
     // SET #a = #a + :val
 
-
-    // Update.On(x => x.A).Insert(x => x.B)
-
     // Joiner.Combine(Update.On(x => x.A).Assign(x => x.B), Update.On(x => x.A).Assign(x => x.B))
 
     // context.Update().When(condition)
@@ -565,28 +562,12 @@ namespace EfficientDynamoDb.FluentCondition
         /// <param name="value">A value to be inserted into the target DynamoDB Set property.</param>
         /// <returns>An UpdateItem operation builder.</returns>
         public TUpdateItemBuilder Insert(TProperty value);
-        
-        /// <summary>
-        /// Inserts the value of the specified property into the target DynamoDB Set.
-        /// </summary>
-        /// <param name="property">A DynamoDB property whose value will be inserted into the target DynamoDB Set.</param>
-        /// <returns>An UpdateItem operation builder.</returns>
-        public TUpdateItemBuilder Insert(Expression<Func<TEntity, TProperty>> property);
-        
-        /// <summary>
-        /// Inserts the value of the specified property into the target DynamoDB Set.
-        /// </summary>
-        /// <param name="property">A DynamoDB property whose value will be inserted into the target DynamoDB Set.</param>
-        /// <param name="fallbackValue">The fallback value to be used if the specified property doesn't exist in DynamoDB.</param>
-        /// <returns>An UpdateItem operation builder.</returns>
-        public TUpdateItemBuilder Insert(Expression<Func<TEntity, TProperty>> property, TProperty fallbackValue); // ADD #a if_not_exists(#b, :fallbackVal)
 
         /// <summary>
         /// Removes the target DynamoDB property.
         /// </summary>
         /// <returns>An UpdateItem operation builder.</returns>
         public TUpdateItemBuilder Remove(); // REMOVE #a
-        // public TUpdateItemBuilder RemoveAt(int index); // REMOVE #a[0]
 
         /// <summary>
         /// Removes the specified value from the target DynamoDB Set.
@@ -594,24 +575,6 @@ namespace EfficientDynamoDb.FluentCondition
         /// <param name="value">A value to be removed from the target DynamoDB Set.</param>
         /// <returns>An UpdateItem operation builder.</returns>
         public TUpdateItemBuilder Remove(TProperty value); // DELETE #set_a :val
-        
-        /// <summary>
-        /// Removes the value of the specified property from the target DynamoDB Set.
-        /// </summary>
-        /// <param name="property">A DynamoDB property whose value will be removed from the target DynamoDB Set.</param>
-        /// <returns>An UpdateItem operation builder.</returns>
-        /// <remarks>
-        /// If the specified property doesn't exist in DynamoDB, the operation will fail.
-        /// </remarks>
-        public TUpdateItemBuilder Remove(Expression<Func<TEntity, TProperty>> property); // DELETE #set_a #b
-        
-        /// <summary>
-        /// Removes the value of the specified property from the target DynamoDB Set.
-        /// </summary>
-        /// <param name="property">A DynamoDB property whose value will be removed from the target DynamoDB Set.</param>
-        /// <param name="fallbackValue">The fallback value to be used if the specified property doesn't exist in DynamoDB.</param>
-        /// <returns>An UpdateItem operation builder.</returns>
-        public TUpdateItemBuilder Remove(Expression<Func<TEntity, TProperty>> property, TProperty fallbackValue); // DELETE #set_a if_not_exists(#b, :fallbackVal)
     }
 
     internal class AttributeUpdate<TUpdateItemBuilder, TEntity, TProperty> : IAttributeUpdate<TUpdateItemBuilder, TEntity, TProperty> where TEntity : class where TUpdateItemBuilder : IUpdateItemBuilder<TUpdateItemBuilder>
@@ -772,24 +735,10 @@ namespace EfficientDynamoDb.FluentCondition
 
         public TUpdateItemBuilder Insert(TProperty value) => _requestBuilder.Create(new UpdateInsert<TEntity, TProperty>(_expression, value), BuilderNodeType.AddUpdate);
 
-        public TUpdateItemBuilder Insert(Expression<Func<TEntity, TProperty>> property) =>
-            _requestBuilder.Create(new UpdateInsert<TEntity>(_expression, property), BuilderNodeType.AddUpdate);
-
-        public TUpdateItemBuilder Insert(Expression<Func<TEntity, TProperty>> property, TProperty fallbackValue) =>
-            _requestBuilder.Create(new UpdateInsertFallback<TEntity, TProperty>(_expression, property, fallbackValue), BuilderNodeType.AddUpdate);
-
         public TUpdateItemBuilder Remove() => _requestBuilder.Create(new UpdateRemove<TEntity>(_expression), BuilderNodeType.RemoveUpdate);
-
-        // public TUpdateItemBuilder RemoveAt(int index) => _requestBuilder.Create(new UpdateRemoveAt<TEntity>(_expression, index), BuilderNodeType.RemoveUpdate);
 
         public TUpdateItemBuilder Remove(TProperty value) =>
             _requestBuilder.Create(new UpdateRemoveFromSet<TEntity, TProperty>(_expression, value), BuilderNodeType.DeleteUpdate);
-
-        public TUpdateItemBuilder Remove(Expression<Func<TEntity, TProperty>> property) =>
-            _requestBuilder.Create(new UpdateRemoveFromSet<TEntity>(_expression, property), BuilderNodeType.DeleteUpdate);
-
-        public TUpdateItemBuilder Remove(Expression<Func<TEntity, TProperty>> property, TProperty fallbackValue) =>
-            _requestBuilder.Create(new UpdateRemoveFromSetFallback<TEntity, TProperty>(_expression, property, fallbackValue), BuilderNodeType.DeleteUpdate);
     }
 
     internal abstract class UpdateBase

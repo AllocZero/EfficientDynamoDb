@@ -61,9 +61,8 @@ namespace EfficientDynamoDb.FluentCondition.Core.AttributeFilters
         public FilterBase BetweenSizeOf<TProperty>(Expression<Func<TEntity, TProperty>> minProperty, Expression<Func<TEntity, TProperty>> maxProperty) =>
             new FilterBetweenAttributes<TEntity>(_expression, _useSize, minProperty, true, maxProperty, true);
 
-        public FilterBase BeginsWith(string prefix) => new FilterBeginsWithValue<TEntity>(_expression, _useSize, prefix);
-        public FilterBase BeginsWith<TProperty>(Expression<Func<TEntity, TProperty>> property) => new FilterBeginsWithAttribute<TEntity>(_expression, _useSize, property, false);
-        public FilterBase BeginsWithSizeOf<TProperty>(Expression<Func<TEntity, TProperty>> property) => new FilterBeginsWithAttribute<TEntity>(_expression, _useSize, property, true);
+        public FilterBase BeginsWith(string prefix) => new FilterBeginsWithValue<TEntity>(_expression, prefix);
+        public FilterBase BeginsWith<TProperty>(Expression<Func<TEntity, TProperty>> property) => new FilterBeginsWithAttribute<TEntity>(_expression, property);
 
         public FilterBase In<T>(params T[] values) => new FilterIn<TEntity, T>(_expression, _useSize, values);
         public FilterBase In<TProperty>(params Expression[] properties) => new FilterIn<TEntity>(_expression, _useSize, properties, false);
@@ -72,9 +71,9 @@ namespace EfficientDynamoDb.FluentCondition.Core.AttributeFilters
         public FilterBase Exists() => new FilterAttributeExists<TEntity>(_expression);
         public FilterBase NotExists() => new FilterAttributeNotExists<TEntity>(_expression);
 
-        public FilterBase Contains<T>(T value) => new FilterContains<TEntity, T>(_expression, _useSize, value);
-        public FilterBase Contains<TProperty>(Expression<Func<TEntity, TProperty>> property) => new FilterContains<TEntity>(_expression, _useSize, property, false);
-        public FilterBase ContainsSizeOf<TProperty>(Expression<Func<TEntity, TProperty>> property) => new FilterContains<TEntity>(_expression, _useSize, property, true);
+        public FilterBase Contains<T>(T value) => new FilterContains<TEntity, T>(_expression, value);
+        public FilterBase Contains<TProperty>(Expression<Func<TEntity, TProperty>> property) => new FilterContains<TEntity>(_expression, property, false);
+        public FilterBase ContainsSizeOf<TProperty>(Expression<Func<TEntity, TProperty>> property) => new FilterContains<TEntity>(_expression, property, true);
 
         public FilterBase OfType(AttributeType type) => new FilterAttributeType<TEntity>(_expression, type);
     }
