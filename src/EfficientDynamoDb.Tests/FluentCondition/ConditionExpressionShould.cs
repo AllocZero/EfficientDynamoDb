@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Threading.Tasks;
 using EfficientDynamoDb.Attributes;
+using EfficientDynamoDb.Converters;
+using EfficientDynamoDb.Converters.Collections;
 using EfficientDynamoDb.DocumentModel;
 using EfficientDynamoDb.FluentCondition.Core;
 using EfficientDynamoDb.FluentCondition.Core.AttributeFilters;
+using EfficientDynamoDb.Internal.Converters.Collections;
 using NUnit.Framework;
 using Shouldly;
 
@@ -118,6 +121,45 @@ namespace EfficientDynamoDb.Tests.FluentCondition
         [TestCase(typeof(ISizeOfAttributeFilter<Entity>))]
         public void HaveTestCaseForEveryOperator(Type operators) => OperatorCalls.FindMissing(operators, Conditions()).ShouldBeEmpty();
 
+        private static IEnumerable<TestCaseData> ListConditions()
+        {
+            var filter = Condition.ForEntity<ListsEntity>();
+
+            yield return ListCase("list", filter.On(x => x.List).Contains(1), "{\"N\":\"1\"}");
+            yield return ListCase("array", filter.On(x => x.Array).Contains("a"), "{\"S\":\"a\"}");
+            yield return ListCase("ilist", filter.On(x => x.IList).Contains(1), "{\"N\":\"1\"}");
+            yield return ListCase("read_only_list", filter.On(x => x.ReadOnlyList).Contains(1), "{\"N\":\"1\"}");
+            yield return ListCase("read_only_collection", filter.On(x => x.ReadOnlyCollection).Contains(1), "{\"N\":\"1\"}");
+            yield return ListCase("nullables", filter.On(x => x.Nullables).Contains<int?>(1), "{\"N\":\"1\"}");
+            yield return ListCase("lists", filter.On(x => x.Lists).Contains(new List<int> { 1 }), "{\"L\":[{\"N\":\"1\"}]}");
+            yield return ListCase("items", filter.On(x => x.Items).Contains(new Item { Name = "a" }), "{\"M\":{\"name\":{\"S\":\"a\"}}}");
+            yield return ListCase("sdk_enums", filter.On(x => x.SdkEnums).Contains(DayOfWeek.Friday), "{\"N\":\"5\"}");
+            yield return ListCase("enum_names", filter.On(x => x.EnumNames).Contains(DayOfWeek.Friday), "{\"S\":\"Friday\"}");
+        }
+
+        [TestCaseSource(nameof(ListConditions))]
+        public async Task WriteListElement(string name, FilterBase condition, string value)
+        {
+            using var request = new RequestCapture();
+
+            await request.Context.Scan<ListsEntity>().WithFilterExpression(condition).ToPageAsync();
+
+            request.ShouldHaveExpression("FilterExpression", "contains (#f0,:v0)");
+            request.ShouldHaveNames(name);
+            request.ShouldHaveValues(value);
+        }
+
+        [Test]
+        public async Task ThrowWhenListElementHasDifferentType()
+        {
+            using var request = new RequestCapture();
+            var condition = Condition<ListsEntity>.On(x => x.List).Contains("1");
+
+            var exception = await Should.ThrowAsync<InvalidCastException>(() => request.Context.Scan<ListsEntity>().WithFilterExpression(condition).ToPageAsync());
+
+            exception.Message.ShouldStartWith("Cannot cast type \"String\" provided in condition to property type \"Int32\".");
+        }
+
         [TestCase(AttributeType.String, "S")]
         [TestCase(AttributeType.Number, "N")]
         [TestCase(AttributeType.Bool, "BOOL")]
@@ -161,6 +203,9 @@ namespace EfficientDynamoDb.Tests.FluentCondition
         private static TestCaseData Case(Expression<Func<FilterBase>> condition, string expression, string names, params string[] values) =>
             new TestCaseData(condition, expression, names, values).SetArgDisplayNames(expression, names);
 
+        private static TestCaseData ListCase(string name, FilterBase condition, string value) =>
+            new TestCaseData(name, condition, value).SetArgDisplayNames(name);
+
         [DynamoDbTable("entities")]
         private sealed class Entity
         {
@@ -187,6 +232,64 @@ namespace EfficientDynamoDb.Tests.FluentCondition
 
             [DynamoDbProperty("map")]
             public Dictionary<string, int> Map { get; set; } = new Dictionary<string, int>();
+        }
+
+        [DynamoDbTable("lists")]
+        private sealed class ListsEntity
+        {
+            [DynamoDbProperty("pk", DynamoDbAttributeType.PartitionKey)]
+            public string Pk { get; set; } = "";
+
+            [DynamoDbProperty("list")]
+            public List<int> List { get; set; } = new List<int>();
+
+            [DynamoDbProperty("array")]
+            public string[] Array { get; set; } = new string[0];
+
+            [DynamoDbProperty("ilist")]
+            public IList<int> IList { get; set; } = new List<int>();
+
+            [DynamoDbProperty("read_only_list")]
+            public IReadOnlyList<int> ReadOnlyList { get; set; } = new List<int>();
+
+            [DynamoDbProperty("read_only_collection")]
+            public IReadOnlyCollection<int> ReadOnlyCollection { get; set; } = new List<int>();
+
+            [DynamoDbProperty("nullables")]
+            public List<int?> Nullables { get; set; } = new List<int?>();
+
+            [DynamoDbProperty("lists")]
+            public List<List<int>> Lists { get; set; } = new List<List<int>>();
+
+            [DynamoDbProperty("items")]
+            public List<Item> Items { get; set; } = new List<Item>();
+
+            [DynamoDbProperty("sdk_enums", typeof(SdkEnumHashSetConverter<DayOfWeek>))]
+            public HashSet<DayOfWeek> SdkEnums { get; set; } = new HashSet<DayOfWeek>();
+
+            [DynamoDbProperty("enum_names", typeof(EnumNamesConverter))]
+            public List<DayOfWeek> EnumNames { get; set; } = new List<DayOfWeek>();
+        }
+
+        private sealed class Item
+        {
+            [DynamoDbProperty("name")]
+            public string Name { get; set; } = "";
+        }
+
+        private sealed class EnumNamesConverter : CollectionDdbConverter<List<DayOfWeek>, List<DayOfWeek>, DayOfWeek>
+        {
+            public EnumNamesConverter() : base(new StringEnumDdbConverter<DayOfWeek>())
+            {
+            }
+
+            protected override void Add(List<DayOfWeek> collection, DayOfWeek item, int index) => collection.Add(item);
+
+            protected override List<DayOfWeek> ToResult(List<DayOfWeek> collection) => collection;
+
+            public override List<DayOfWeek> Read(in AttributeValue attributeValue) => throw new NotSupportedException();
+
+            public override AttributeValue Write(ref List<DayOfWeek> value) => throw new NotSupportedException();
         }
     }
 }

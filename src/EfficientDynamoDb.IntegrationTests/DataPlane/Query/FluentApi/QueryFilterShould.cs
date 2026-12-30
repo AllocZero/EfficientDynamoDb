@@ -18,8 +18,8 @@ public class QueryFilterShould
     {
         _context = TestHelper.CreateContext();
 
-        await _context.PutItemAsync(new TestItem { SortKey = "sk-1", Text = "full text", Part = "text" });
-        await _context.PutItemAsync(new TestItem { SortKey = "sk-2", Text = "full text", Part = "missing" });
+        await _context.PutItemAsync(new TestItem { SortKey = "sk-1", Text = "full text", Part = "text", List = ["first"], Array = [1, 2], Items = [new NestedItem { Name = "first" }] });
+        await _context.PutItemAsync(new TestItem { SortKey = "sk-2", Text = "full text", Part = "missing", List = ["second"], Array = [2, 3], Items = [new NestedItem { Name = "second" }] });
     }
 
     [OneTimeTearDown]
@@ -32,6 +32,16 @@ public class QueryFilterShould
     [Test]
     public async Task FilterByAttributeThatContainsOtherAttribute() =>
         (await QuerySortKeysAsync(x => x.On(y => y.Text).Contains(y => y.Part))).ShouldBe(["sk-1"]);
+
+    [Test]
+    public async Task FilterByListElement()
+    {
+        (await QuerySortKeysAsync(x => x.On(y => y.List).Contains("first"))).ShouldBe(["sk-1"]);
+        (await QuerySortKeysAsync(x => x.On(y => y.Array).Contains(2))).ShouldBe(["sk-1", "sk-2"]);
+        (await QuerySortKeysAsync(x => x.On(y => y.Array).Contains(3))).ShouldBe(["sk-2"]);
+        (await QuerySortKeysAsync(x => x.On(y => y.Items).Contains(new NestedItem { Name = "second" }))).ShouldBe(["sk-2"]);
+        (await QuerySortKeysAsync(x => x.On(y => y.List).Contains("missing"))).ShouldBeEmpty();
+    }
 
     [Test]
     public async Task FilterByAttributeType()
@@ -112,6 +122,12 @@ public class QueryFilterShould
         [DynamoDbProperty("list")]
         public List<string> List { get; set; } = ["value"];
 
+        [DynamoDbProperty("array")]
+        public int[] Array { get; set; } = [];
+
+        [DynamoDbProperty("items")]
+        public List<NestedItem> Items { get; set; } = [];
+
         [DynamoDbProperty("string_set")]
         public HashSet<string> StringSet { get; set; } = ["value"];
 
@@ -120,5 +136,11 @@ public class QueryFilterShould
 
         [DynamoDbProperty("binary")]
         public byte[] Binary { get; set; } = [1, 2, 3];
+    }
+
+    private sealed class NestedItem
+    {
+        [DynamoDbProperty("name")]
+        public string Name { get; set; } = "";
     }
 }

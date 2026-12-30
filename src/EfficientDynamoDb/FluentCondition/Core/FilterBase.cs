@@ -35,10 +35,16 @@ namespace EfficientDynamoDb.FluentCondition.Core
             if (useSize)
                 return visitor.Metadata.GetOrAddConverter<TProperty>();
             
-            if (visitor.ClassInfo.ConverterBase is DdbConverter<TProperty> converter)
-                return converter;
+            return CastConverter<TProperty>(visitor.ClassInfo.ConverterBase);
+        }
 
-            throw BuildCastException<TProperty>(visitor.ClassInfo.ConverterBase.Type);
+        /// <summary>
+        /// Returns the converter for an element of a collection, or for the property itself when it isn't a collection, e.g. for a substring.
+        /// </summary>
+        protected DdbConverter<TElement> GetElementConverter<TElement>(DdbExpressionVisitor visitor)
+        {
+            var converter = visitor.ClassInfo.ConverterBase;
+            return CastConverter<TElement>(converter.ElementConverterBase ?? converter);
         }
 
         protected void WriteEncodedExpressionName(StringBuilder encodedExpressionName, bool useSize, ref NoAllocStringBuilder builder)
@@ -55,6 +61,9 @@ namespace EfficientDynamoDb.FluentCondition.Core
             }
         }
         
+        private static DdbConverter<TProperty> CastConverter<TProperty>(DdbConverter converter) =>
+            converter as DdbConverter<TProperty> ?? throw BuildCastException<TProperty>(converter.Type);
+
          private static InvalidCastException BuildCastException<TProperty>(Type propertyType)
         {
             var conditionTypeName = GetFriendlyTypeName(typeof(TProperty));

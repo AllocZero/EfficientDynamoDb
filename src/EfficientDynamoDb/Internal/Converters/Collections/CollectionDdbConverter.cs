@@ -13,11 +13,13 @@ namespace EfficientDynamoDb.Internal.Converters.Collections
     {
         private static readonly Type ElementTypeValue = typeof(TElement);
         
-        protected new readonly DdbConverter<TElement> ElementConverter;
+        protected readonly DdbConverter<TElement> ElementConverter;
 
         internal override DdbClassType ClassType => DdbClassType.Enumerable;
 
         internal override Type? ElementType => ElementTypeValue;
+
+        internal override DdbConverter? ElementConverterBase => ElementConverter;
 
         protected CollectionDdbConverter(DdbConverter<TElement> elementConverter)
         {

@@ -21,7 +21,7 @@ namespace EfficientDynamoDb.Converters
 
         internal override Type? ElementType => throw new NotSupportedException("Should never be called.");
 
-        internal override DdbConverter? ElementConverter => throw new NotSupportedException("Should never be called.");
+        internal override DdbConverter? ElementConverterBase => throw new NotSupportedException("Should never be called.");
 
         internal override Type Type => throw new NotSupportedException("Should never be called.");
 

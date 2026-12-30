@@ -40,8 +40,7 @@ namespace EfficientDynamoDb.FluentCondition.Operators.Common
             
             visitor.Visit<TEntity>(Expression);
 
-            var converter = (DdbConverter<TProperty>) (visitor.ClassInfo.ConverterBase.ElementConverter ?? visitor.ClassInfo.ConverterBase);
-            converter.Write(in writer, ref _value);
+            GetElementConverter<TProperty>(visitor).Write(in writer, ref _value);
         }
     }
     
