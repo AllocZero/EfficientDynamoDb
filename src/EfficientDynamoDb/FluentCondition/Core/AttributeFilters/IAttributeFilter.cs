@@ -40,7 +40,6 @@ namespace EfficientDynamoDb.FluentCondition.Core.AttributeFilters
         
         public FilterBase BeginsWith(string prefix);
         public FilterBase BeginsWith<TProperty>(Expression<Func<TEntity, TProperty>> property);
-        public FilterBase BeginsWithSizeOf<TProperty>(Expression<Func<TEntity, TProperty>> property);
         
         public FilterBase In<T>(params T[] values);
         public FilterBase In<TProperty>(params Expression[] properties);
