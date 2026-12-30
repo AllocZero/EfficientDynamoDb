@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Text;
@@ -61,15 +60,11 @@ namespace EfficientDynamoDb.FluentCondition.Factories
 
         protected override Expression VisitMember(MemberExpression node)
         {
-            if (node.Expression is ConstantExpression constantExpression && node.Member is FieldInfo fieldInfo)
-            {
-                var value = fieldInfo.GetValue(constantExpression.Value);
-                _builder.Append(value);
+            // Captured variables, fields, and static members are values, not entity attributes
+            if (node.Expression is null or ConstantExpression)
+                throw CreateNotAttributeException(node.Member.Name);
 
-                return node;
-            }
-
-            if (node.Expression!.NodeType != ExpressionType.Parameter)
+            if (node.Expression.NodeType != ExpressionType.Parameter)
                 Visit(node.Expression);
 
             if (_builder.Length > 0)
@@ -91,46 +86,33 @@ namespace EfficientDynamoDb.FluentCondition.Factories
         protected override Expression VisitBinary(BinaryExpression node)
         {
             if (node.NodeType == ExpressionType.ArrayIndex)
-            {
-                Visit(node.Left);
-
-                _builder.Append('[');
-                Visit(node.Right);
-                _builder.Append(']');
-                
-                ClassInfo = ClassInfo.ElementClassInfo!;
-            }
+                VisitIndexer(node.Left, node.Right);
 
             return node;
         }
 
         protected override Expression VisitIndex(IndexExpression node)
         {
-            VisitIndexer(node.Object!, node.Arguments);
+            VisitIndexer(node.Object!, node.Arguments.Count == 1 ? node.Arguments[0] : null);
 
             return node;
         }
 
-        protected override Expression VisitConstant(ConstantExpression node)
-        {
-            _builder.Append(node.Value);
-            
-            return node;
-        }
+        protected override Expression VisitConstant(ConstantExpression node) => throw CreateNotAttributeException(node.ToString());
 
         protected override Expression VisitMethodCall(MethodCallExpression node)
         {
             if (node.Method.IsSpecialName && node.Method.Name == "get_Item")
-                VisitIndexer(node.Object!, node.Arguments);
+                VisitIndexer(node.Object!, node.Arguments.Count == 1 ? node.Arguments[0] : null);
 
             return node;
         }
 
-        private void VisitIndexer(Expression instance, ReadOnlyCollection<Expression> arguments)
+        private void VisitIndexer(Expression instance, Expression? argumentExpression)
         {
             Visit(instance);
 
-            var argument = arguments.Count == 1 ? GetIndexerArgument(arguments[0]) : null;
+            var argument = argumentExpression == null ? null : GetIndexerArgument(argumentExpression);
 
             if ((ClassInfo.ClassType & DdbClassType.Dictionary) != 0)
             {
@@ -157,6 +139,9 @@ namespace EfficientDynamoDb.FluentCondition.Factories
 
             ClassInfo = ClassInfo.ElementClassInfo!;
         }
+
+        private static DdbException CreateNotAttributeException(string name) => new DdbException(
+            $"'{name}' is not an entity attribute. To use its value, pass it directly instead of a lambda: 'EqualTo(value)', not 'EqualTo(x => value)'.");
 
         private static object? GetIndexerArgument(Expression expression)
         {

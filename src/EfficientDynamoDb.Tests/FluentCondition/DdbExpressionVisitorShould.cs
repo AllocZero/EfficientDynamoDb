@@ -12,9 +12,41 @@ using Shouldly;
 namespace EfficientDynamoDb.Tests.FluentCondition
 {
     [TestFixture]
-    public class IndexerExpressionShould
+    public class DdbExpressionVisitorShould
     {
         private static readonly string StaticKey = "static-key";
+
+        [Test]
+        public void UsePlaceholderForProperty()
+        {
+            ShouldVisit(x => x.Name, "#f0", "name");
+            ShouldVisit(x => x.Item.Name, "#f0.#f1", "item", "name");
+        }
+
+        [Test]
+        public void IgnoreCasts()
+        {
+            ShouldVisit(x => x.Count, "#f0", "count");
+            ShouldVisit(x => (long) x.Count, "#f0", "count");
+            ShouldVisit(x => ((Item) x.BaseItem).Name, "#f0.#f1", "base_item", "name");
+            ShouldVisit(x => (x.BaseItem as Item)!.Name, "#f0.#f1", "base_item", "name");
+        }
+
+        [Test]
+        public void ContinueNumberingInNextExpression()
+        {
+            var visitor = CreateVisitor();
+
+            visitor.Visit<Entity>((Expression<Func<Entity, object?>>) (x => x.Item.Name));
+            visitor.Visit<Entity>((Expression<Func<Entity, object?>>) (x => x.Map["key"].Name));
+
+            visitor.Builder.ToString().ShouldBe("#f2.#f3.#f4");
+            visitor.CachedAttributeNames.ShouldBe(new[] {"item", "name", "map", "key", "name"});
+        }
+
+        [Test]
+        public void ThrowWhenPropertyIsNotMapped() =>
+            Should.Throw<DdbException>(() => Visit(x => x.NotMapped)).Message.ShouldContain("NotMapped");
 
         [TestCase("theme")]
         [TestCase("user-1")]
@@ -110,6 +142,19 @@ namespace EfficientDynamoDb.Tests.FluentCondition
             Should.Throw<DdbException>(() => Visit(x => x.Map[x.Name]));
         }
 
+        [Test]
+        public void ThrowWhenExpressionIsNotAttribute()
+        {
+            var name = "value";
+            var item = new Item {Name = name};
+
+            Should.Throw<DdbException>(() => Visit(x => name)).Message.ShouldContain("'name'");
+            Should.Throw<DdbException>(() => Visit(x => item.Name)).Message.ShouldContain("'item'");
+            Should.Throw<DdbException>(() => Visit(x => StaticKey)).Message.ShouldContain("'StaticKey'");
+            Should.Throw<DdbException>(() => Visit(x => "value"));
+            Should.Throw<DdbException>(() => Visit(x => 5));
+        }
+
         private static string GetKey() => "key";
 
         private static void ShouldVisit(Expression<Func<Entity, object?>> expression, string expectedPath, params string[] expectedNames)
@@ -122,11 +167,13 @@ namespace EfficientDynamoDb.Tests.FluentCondition
 
         private static DdbExpressionVisitor Visit(Expression<Func<Entity, object?>> expression)
         {
-            var visitor = new DdbExpressionVisitor(new DynamoDbContextMetadata(Array.Empty<DdbConverter>()));
+            var visitor = CreateVisitor();
             visitor.Visit<Entity>(expression);
 
             return visitor;
         }
+
+        private static DdbExpressionVisitor CreateVisitor() => new DdbExpressionVisitor(new DynamoDbContextMetadata(Array.Empty<DdbConverter>()));
 
         private sealed class WrappedKey
         {
@@ -141,6 +188,17 @@ namespace EfficientDynamoDb.Tests.FluentCondition
         {
             [DynamoDbProperty("name")]
             public string Name { get; set; } = "";
+
+            [DynamoDbProperty("count")]
+            public int Count { get; set; }
+
+            public string NotMapped { get; set; } = "";
+
+            [DynamoDbProperty("item")]
+            public Item Item { get; set; } = new Item();
+
+            [DynamoDbProperty("base_item")]
+            public BaseItem BaseItem { get; set; } = new Item();
 
             [DynamoDbProperty("map")]
             public Dictionary<string, Item> Map { get; set; } = new Dictionary<string, Item>();
@@ -164,10 +222,14 @@ namespace EfficientDynamoDb.Tests.FluentCondition
             public Document Document { get; set; } = new Document();
         }
 
-        private sealed class Item
+        private class BaseItem
         {
             [DynamoDbProperty("name")]
             public string Name { get; set; } = "";
+        }
+
+        private sealed class Item : BaseItem
+        {
         }
     }
 }

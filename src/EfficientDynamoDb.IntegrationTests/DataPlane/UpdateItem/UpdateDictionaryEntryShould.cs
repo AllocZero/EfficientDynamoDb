@@ -78,6 +78,42 @@ public class UpdateDictionaryEntryShould
     }
 
     [Test]
+    public async Task UpdateEntryWithLongKeyUsingIntVariable()
+    {
+        var key = 7;
+        await _context.PutItemAsync(new TestSettings { ByLong = { [key] = "old" } });
+
+        await Update().On(x => x.ByLong[key]).Assign("new").ExecuteAsync();
+
+        (await GetItemAsync()).ByLong.ShouldBe(new Dictionary<long, string> { [key] = "new" });
+    }
+
+    [Test]
+    public async Task UpdateNestedPropertyOfEntry()
+    {
+        var key = "user-1";
+        await _context.PutItemAsync(new TestSettings { Nested = { [key] = new NestedSettings { Theme = "old", Language = "en" } } });
+
+        await Update().On(x => x.Nested[key].Theme).Assign("new").ExecuteAsync();
+
+        var entry = (await GetItemAsync()).Nested.ShouldHaveSingleItem();
+        entry.Key.ShouldBe(key);
+        entry.Value.Theme.ShouldBe("new");
+        entry.Value.Language.ShouldBe("en");
+    }
+
+    [Test]
+    public async Task RemoveEntry()
+    {
+        var key = "a.b";
+        await _context.PutItemAsync(new TestSettings { ByString = { [key] = "old", ["other"] = "other" } });
+
+        await Update().On(x => x.ByString[key]).Remove().ExecuteAsync();
+
+        (await GetItemAsync()).ByString.ShouldBe(new Dictionary<string, string> { ["other"] = "other" });
+    }
+
+    [Test]
     public async Task UseDictionaryEntryInConditionAndProjection()
     {
         var key = "user-1";
@@ -133,5 +169,20 @@ public class UpdateDictionaryEntryShould
 
         [DynamoDbProperty("by_double")]
         public Dictionary<double, string> ByDouble { get; set; } = new();
+
+        [DynamoDbProperty("by_long")]
+        public Dictionary<long, string> ByLong { get; set; } = new();
+
+        [DynamoDbProperty("nested")]
+        public Dictionary<string, NestedSettings> Nested { get; set; } = new();
+    }
+
+    private sealed class NestedSettings
+    {
+        [DynamoDbProperty("theme")]
+        public string Theme { get; set; } = "";
+
+        [DynamoDbProperty("language")]
+        public string Language { get; set; } = "";
     }
 }
