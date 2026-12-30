@@ -172,6 +172,15 @@ namespace EfficientDynamoDb.FluentCondition.Factories
                     if (conversion.Type.IsInstanceOfType(value))
                         return value;
 
+                    // Widening integer conversions never lose data, so they don't need the interpreter
+                    switch (value)
+                    {
+                        case byte or short or int when conversion.Type == typeof(long):
+                            return Convert.ToInt64(value);
+                        case byte or short when conversion.Type == typeof(int):
+                            return Convert.ToInt32(value);
+                    }
+
                     // Interpretation is slow, but it's only needed when the argument has a different type than the indexer parameter
                     var body = Expression.Convert(conversion.Update(Expression.Constant(value, conversion.Operand.Type)), typeof(object));
                     return Expression.Lambda<Func<object?>>(body).Compile(true)();

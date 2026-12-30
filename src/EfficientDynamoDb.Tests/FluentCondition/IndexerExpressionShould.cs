@@ -72,6 +72,22 @@ namespace EfficientDynamoDb.Tests.FluentCondition
         }
 
         [Test]
+        public void ConvertIntegerArguments()
+        {
+            byte byteValue = 1;
+            short shortValue = -2;
+            var intValue = int.MinValue;
+            var enumValue = DayOfWeek.Friday;
+
+            ShouldVisit(x => x.LongMap[byteValue], "#f0.#f1", "long_map", "1");
+            ShouldVisit(x => x.LongMap[shortValue], "#f0.#f1", "long_map", "-2");
+            ShouldVisit(x => x.LongMap[intValue], "#f0.#f1", "long_map", "-2147483648");
+            ShouldVisit(x => x.LongMap[(long) enumValue], "#f0.#f1", "long_map", "5");
+            ShouldVisit(x => x.List[byteValue], "#f0[1]", "list");
+            ShouldVisit(x => x.List[(int) enumValue], "#f0[5]", "list");
+        }
+
+        [Test]
         public void ThrowWhenIndexIsNotNumber()
         {
             var key = "key";
