@@ -76,6 +76,8 @@ namespace EfficientDynamoDb.Tests.FluentCondition
             yield return Case(() => NameSize.Between(x => x.B, 2), "size(#f0) BETWEEN #f1 AND :v0", "name b", "{\"N\":\"2\"}");
             yield return Case(() => NameSize.Between(1, x => x.C), "size(#f0) BETWEEN :v0 AND #f1", "name c", "{\"N\":\"1\"}");
             yield return Case(() => NameSize.Between(x => x.B, x => x.C), "size(#f0) BETWEEN #f1 AND #f2", "name b c");
+            yield return Case(() => NameSize.BetweenSizeOfAndValue(x => x.Other, 9), "size(#f0) BETWEEN size(#f1) AND :v0", "name other", "{\"N\":\"9\"}");
+            yield return Case(() => NameSize.BetweenValueAndSizeOf(1, x => x.Other), "size(#f0) BETWEEN :v0 AND size(#f1)", "name other", "{\"N\":\"1\"}");
             yield return Case(() => NameSize.BetweenSizeOf(x => x.Other, x => x.Pk), "size(#f0) BETWEEN size(#f1) AND size(#f2)", "name other pk");
             yield return Case(() => NameSize.In(1, 2), "size(#f0) IN (:v0, :v1)", "name", "{\"N\":\"1\"}", "{\"N\":\"2\"}");
             yield return Case(() => NameSize.In<int>(B, C), "size(#f0) IN (#f1, #f2)", "name b c");
@@ -87,6 +89,8 @@ namespace EfficientDynamoDb.Tests.FluentCondition
             yield return Case(() => A.LessThanOrEqualToSizeOf(x => x.Name), "#f0 <= size(#f1)", "a name");
             yield return Case(() => A.GreaterThanSizeOf(x => x.Name), "#f0 > size(#f1)", "a name");
             yield return Case(() => A.GreaterThanOrEqualToSizeOf(x => x.Name), "#f0 >= size(#f1)", "a name");
+            yield return Case(() => A.BetweenSizeOfAndValue(x => x.Name, 9), "#f0 BETWEEN size(#f1) AND :v0", "a name", "{\"N\":\"9\"}");
+            yield return Case(() => A.BetweenValueAndSizeOf(1, x => x.Name), "#f0 BETWEEN :v0 AND size(#f1)", "a name", "{\"N\":\"1\"}");
             yield return Case(() => A.BetweenSizeOf(x => x.Name, x => x.Other), "#f0 BETWEEN size(#f1) AND size(#f2)", "a name other");
             yield return Case(() => A.InSizeOf<string>(Other, Pk), "#f0 IN (size(#f1), size(#f2))", "a other pk");
 

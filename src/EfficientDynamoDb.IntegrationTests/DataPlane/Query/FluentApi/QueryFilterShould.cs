@@ -53,6 +53,16 @@ public class QueryFilterShould
     public async Task SkipItemsWithDifferentAttributeType() =>
         (await QuerySortKeysAsync(x => x.On(y => y.Text).OfType(AttributeType.Number))).ShouldBeEmpty();
 
+    [Test]
+    public async Task FilterBySizeOfAttributeAndValue()
+    {
+        // Number is 5, Text has 9 characters, List has 1 element, and Part has 4 characters in the first item and 7 in the second one
+        (await QuerySortKeysAsync(x => x.On(y => y.Number).BetweenSizeOfAndValue(y => y.Part, 9))).ShouldBe(["sk-1"]);
+        (await QuerySortKeysAsync(x => x.On(y => y.Number).BetweenValueAndSizeOf(1, y => y.Part))).ShouldBe(["sk-2"]);
+        (await QuerySortKeysAsync(x => x.OnSizeOf(y => y.Part).BetweenSizeOfAndValue(y => y.List, 5))).ShouldBe(["sk-1"]);
+        (await QuerySortKeysAsync(x => x.OnSizeOf(y => y.Part).BetweenValueAndSizeOf(5, y => y.Text))).ShouldBe(["sk-2"]);
+    }
+
     private async Task<string[]> QuerySortKeysAsync(Func<EntityFilter<TestItem>, FilterBase> filter)
     {
         var items = await _context.Query<TestItem>()
@@ -80,7 +90,7 @@ public class QueryFilterShould
         public string Part { get; set; } = "";
 
         [DynamoDbProperty("number")]
-        public int Number { get; set; } = 1;
+        public int Number { get; set; } = 5;
 
         [DynamoDbProperty("bool")]
         public bool Bool { get; set; } = true;
