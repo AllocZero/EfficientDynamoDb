@@ -25,6 +25,8 @@ namespace EfficientDynamoDb.DocumentModel
             AttributeType.StringSet => StringSet,
             AttributeType.NumberSet => NumberSet,
             AttributeType.Null => Null,
+            AttributeType.Binary => Binary,
+            AttributeType.BinarySet => BinarySet,
             _ => throw new ArgumentOutOfRangeException(nameof(type), type, null)
         };
     }

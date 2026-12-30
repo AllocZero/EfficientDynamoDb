@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Threading.Tasks;
 using EfficientDynamoDb.Attributes;
+using EfficientDynamoDb.DocumentModel;
 using EfficientDynamoDb.FluentCondition.Core;
 using EfficientDynamoDb.FluentCondition.Core.AttributeFilters;
 using NUnit.Framework;
@@ -51,6 +52,7 @@ namespace EfficientDynamoDb.Tests.FluentCondition
             yield return Case(() => Numbers.ContainsSizeOf(x => x.Name), "contains (#f0,size(#f1))", "numbers name");
             yield return Case(() => A.Exists(), "attribute_exists(#f0)", "a");
             yield return Case(() => A.NotExists(), "attribute_not_exists(#f0)", "a");
+            yield return Case(() => A.OfType(AttributeType.Number), "attribute_type(#f0,:v0)", "a", "{\"S\":\"N\"}");
 
             yield return Case(() => NameSize.EqualTo(1), "size(#f0) = :v0", "name", "{\"N\":\"1\"}");
             yield return Case(() => NameSize.EqualTo(x => x.B), "size(#f0) = #f1", "name b");
@@ -105,6 +107,27 @@ namespace EfficientDynamoDb.Tests.FluentCondition
             request.ShouldHaveExpression("FilterExpression", expression);
             request.ShouldHaveNames(names);
             request.ShouldHaveValues(values);
+        }
+
+        [TestCase(AttributeType.String, "S")]
+        [TestCase(AttributeType.Number, "N")]
+        [TestCase(AttributeType.Bool, "BOOL")]
+        [TestCase(AttributeType.Map, "M")]
+        [TestCase(AttributeType.List, "L")]
+        [TestCase(AttributeType.StringSet, "SS")]
+        [TestCase(AttributeType.NumberSet, "NS")]
+        [TestCase(AttributeType.Null, "NULL")]
+        [TestCase(AttributeType.Binary, "B")]
+        [TestCase(AttributeType.BinarySet, "BS")]
+        public async Task WriteAttributeType(AttributeType type, string typeName)
+        {
+            using var request = new RequestCapture();
+
+            await request.Context.Scan<Entity>().WithFilterExpression(A.OfType(type)).ToPageAsync();
+
+            request.ShouldHaveExpression("FilterExpression", "attribute_type(#f0,:v0)");
+            request.ShouldHaveNames("a");
+            request.ShouldHaveValues($"{{\"S\":\"{typeName}\"}}");
         }
 
         [Test]

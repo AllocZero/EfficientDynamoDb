@@ -1,4 +1,5 @@
 using EfficientDynamoDb.Attributes;
+using EfficientDynamoDb.DocumentModel;
 using EfficientDynamoDb.FluentCondition.Core;
 using NUnit.Framework;
 using Shouldly;
@@ -32,6 +33,26 @@ public class QueryFilterShould
     public async Task FilterByAttributeThatContainsOtherAttribute() =>
         (await QuerySortKeysAsync(x => x.On(y => y.Text).Contains(y => y.Part))).ShouldBe(["sk-1"]);
 
+    [Test]
+    public async Task FilterByAttributeType()
+    {
+        var sortKeys = await QuerySortKeysAsync(x => Joiner.And(
+            x.On(y => y.Text).OfType(AttributeType.String),
+            x.On(y => y.Number).OfType(AttributeType.Number),
+            x.On(y => y.Bool).OfType(AttributeType.Bool),
+            x.On(y => y.Map).OfType(AttributeType.Map),
+            x.On(y => y.List).OfType(AttributeType.List),
+            x.On(y => y.StringSet).OfType(AttributeType.StringSet),
+            x.On(y => y.NumberSet).OfType(AttributeType.NumberSet),
+            x.On(y => y.Binary).OfType(AttributeType.Binary)));
+
+        sortKeys.ShouldBe(["sk-1", "sk-2"]);
+    }
+
+    [Test]
+    public async Task SkipItemsWithDifferentAttributeType() =>
+        (await QuerySortKeysAsync(x => x.On(y => y.Text).OfType(AttributeType.Number))).ShouldBeEmpty();
+
     private async Task<string[]> QuerySortKeysAsync(Func<EntityFilter<TestItem>, FilterBase> filter)
     {
         var items = await _context.Query<TestItem>()
@@ -57,5 +78,26 @@ public class QueryFilterShould
 
         [DynamoDbProperty("part")]
         public string Part { get; set; } = "";
+
+        [DynamoDbProperty("number")]
+        public int Number { get; set; } = 1;
+
+        [DynamoDbProperty("bool")]
+        public bool Bool { get; set; } = true;
+
+        [DynamoDbProperty("map")]
+        public Dictionary<string, string> Map { get; set; } = new() { ["key"] = "value" };
+
+        [DynamoDbProperty("list")]
+        public List<string> List { get; set; } = ["value"];
+
+        [DynamoDbProperty("string_set")]
+        public HashSet<string> StringSet { get; set; } = ["value"];
+
+        [DynamoDbProperty("number_set")]
+        public HashSet<int> NumberSet { get; set; } = [1];
+
+        [DynamoDbProperty("binary")]
+        public byte[] Binary { get; set; } = [1, 2, 3];
     }
 }
