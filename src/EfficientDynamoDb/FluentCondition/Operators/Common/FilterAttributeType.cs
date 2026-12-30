@@ -36,7 +36,8 @@ namespace EfficientDynamoDb.FluentCondition.Operators.Common
             builder.Append(":v");
             builder.Append(valuesCount++);
 
-            writer.JsonWriter.WriteString(builder.GetBuffer(), _type.ToDdbTypeName());
+            writer.JsonWriter.WritePropertyName(builder.GetBuffer());
+            writer.WriteDdbString(_type.ToDdbTypeName());
         }
     }
 }

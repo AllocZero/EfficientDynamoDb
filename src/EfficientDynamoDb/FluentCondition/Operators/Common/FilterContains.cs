@@ -40,8 +40,7 @@ namespace EfficientDynamoDb.FluentCondition.Operators.Common
             
             visitor.Visit<TEntity>(Expression);
 
-            var converter = (DdbConverter<TProperty>) (visitor.ClassInfo.ConverterBase.ElementConverter ?? visitor.ClassInfo.ConverterBase);
-            converter.Write(in writer, ref _value);
+            GetElementConverter<TProperty>(visitor).Write(in writer, ref _value);
         }
     }
     
@@ -68,6 +67,7 @@ namespace EfficientDynamoDb.FluentCondition.Operators.Common
 
             visitor.Visit<TEntity>(_valueExpression);
             WriteEncodedExpressionName(visitor.Builder, _useValueSize, ref builder);
+            builder.Append(')');
         }
 
         internal override void WriteAttributeValues(in DdbWriter writer, DynamoDbContextMetadata metadata, ref int valuesCount, DdbExpressionVisitor visitor)

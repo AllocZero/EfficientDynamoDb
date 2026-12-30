@@ -31,9 +31,9 @@ namespace EfficientDynamoDb.FluentCondition.Core.AttributeFilters
 
         public FilterBase Between<T>(T min, T max);
         public FilterBase Between<TProperty>(Expression<Func<TEntity, TProperty>> minProperty, TProperty max);
-        public FilterBase BetweenSizeOfAndValue<TProperty>(Expression<Func<TEntity, TProperty>> minProperty, TProperty max);
+        public FilterBase BetweenSizeOfAndValue<TProperty, TValue>(Expression<Func<TEntity, TProperty>> minProperty, TValue max);
         public FilterBase Between<TProperty>(TProperty min, Expression<Func<TEntity, TProperty>> maxProperty);
-        public FilterBase BetweenValueAndSizeOf<TProperty>(TProperty min, Expression<Func<TEntity, TProperty>> maxProperty);
+        public FilterBase BetweenValueAndSizeOf<TProperty, TValue>(TValue min, Expression<Func<TEntity, TProperty>> maxProperty);
         public FilterBase Between<TProperty>(Expression<Func<TEntity, TProperty>> minProperty, Expression<Func<TEntity, TProperty>> maxProperty);
         public FilterBase BetweenSizeOf<TProperty>(Expression<Func<TEntity, TProperty>> minProperty, Expression<Func<TEntity, TProperty>> maxProperty);
 

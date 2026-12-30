@@ -22,7 +22,7 @@ namespace EfficientDynamoDb.Internal.Converters.Collections
 
         protected readonly ISetValueConverter<TElement> ElementSetValueConverter;
 
-        internal sealed override DdbConverter? ElementConverter => ElementConverterValue;
+        internal sealed override DdbConverter? ElementConverterBase => ElementConverterValue;
 
         protected SetDdbConverter(DynamoDbContextMetadata metadata)
         {

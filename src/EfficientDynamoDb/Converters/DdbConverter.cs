@@ -27,7 +27,7 @@ namespace EfficientDynamoDb.Converters
         
         internal abstract Type? ElementType { get; }
         
-        internal abstract DdbConverter? ElementConverter { get; }
+        internal abstract DdbConverter? ElementConverterBase { get; }
         
         internal abstract Type Type { get; }
         
@@ -51,7 +51,7 @@ namespace EfficientDynamoDb.Converters
 
         internal override Type? ElementType => null;
 
-        internal override DdbConverter? ElementConverter => null;
+        internal override DdbConverter? ElementConverterBase => null;
 
         internal sealed override Type Type => typeof(T);
 
