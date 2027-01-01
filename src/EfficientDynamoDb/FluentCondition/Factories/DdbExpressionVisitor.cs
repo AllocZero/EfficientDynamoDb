@@ -11,7 +11,13 @@ namespace EfficientDynamoDb.FluentCondition.Factories
 {
     internal sealed class DdbExpressionVisitor : ExpressionVisitor
     {
-        private readonly DynamoDbContextMetadata _metadata;
+        private const int MaxCachedBuilderCapacity = 1024;
+        private const int MaxCachedAttributeNamesCapacity = 64;
+
+        [ThreadStatic]
+        private static DdbExpressionVisitor? _cached;
+
+        private DynamoDbContextMetadata _metadata;
         private readonly StringBuilder _builder = new StringBuilder();
         private readonly List<string> _cachedAttributeNames = new List<string>();
 
@@ -26,6 +32,33 @@ namespace EfficientDynamoDb.FluentCondition.Factories
         public DdbExpressionVisitor(DynamoDbContextMetadata metadata)
         {
             _metadata = metadata;
+        }
+
+        public static DdbExpressionVisitor Rent(DynamoDbContextMetadata metadata)
+        {
+            var visitor = _cached;
+            if (visitor != null)
+            {
+                _cached = null;
+                visitor._metadata = metadata;
+                return visitor;
+            }
+
+            return new DdbExpressionVisitor(metadata);
+        }
+
+        public static void Return(DdbExpressionVisitor visitor)
+        {
+            visitor._builder.Clear();
+            visitor._cachedAttributeNames.Clear();
+            visitor.ClassInfo = null!;
+            visitor._metadata = null!;
+
+            if (visitor._builder.Capacity <= MaxCachedBuilderCapacity &&
+                visitor._cachedAttributeNames.Capacity <= MaxCachedAttributeNamesCapacity)
+            {
+                _cached = visitor;
+            }
         }
 
         public void Visit<TEntity>(Expression expression)

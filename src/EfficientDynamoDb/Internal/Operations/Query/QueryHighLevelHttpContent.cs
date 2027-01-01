@@ -95,7 +95,7 @@ namespace EfficientDynamoDb.Internal.Operations.Query
             }
             
             var expressionStatementBuilder = new NoAllocStringBuilder(stackalloc char[NoAllocStringBuilder.MaxStackAllocSize], true);
-            var visitor = new DdbExpressionVisitor(_context.Config.Metadata);
+            var visitor = DdbExpressionVisitor.Rent(_context.Config.Metadata);
             try
             {
                 var expressionValuesCount = 0;
@@ -115,6 +115,7 @@ namespace EfficientDynamoDb.Internal.Operations.Query
             }
             finally
             {
+                DdbExpressionVisitor.Return(visitor);
                 expressionStatementBuilder.Dispose();
             }
         }
